@@ -1,0 +1,214 @@
+package rs.tisina.launcher;
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.os.Parcelable;
+import android.provider.Settings;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Čita obaveštenja da bi ih prikazao u panelima (poruke, obaveštenja).
+ * Sve ostaje u memoriji telefona — ništa se ne čuva i ne šalje.
+ */
+public class NotifService extends NotificationListenerService {
+    static final class Item {
+        String key, pkg, app, title, text;
+        long time;
+        boolean msg;
+        PendingIntent intent;
+    }
+
+    static volatile List<Item> items = new ArrayList<>();
+    static volatile Runnable listener;
+    private static volatile NotifService inst;
+    private static final HashMap<String, String> LABELS = new HashMap<>();
+
+    @Override
+    public void onListenerConnected() {
+        inst = this;
+        rebuild();
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        inst = null;
+        items = new ArrayList<>();
+        fire();
+    }
+
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable rebuildLater = this::rebuild;
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        // trajna obaveštenja (preuzimanja, muzika, navigacija) se ionako ne prikazuju,
+        // a menjaju se i više puta u sekundi — ne bude launcher zbog njih
+        if (sbn != null && sbn.isOngoing()) return;
+        later();
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        if (sbn != null && sbn.isOngoing()) return;
+        later();
+    }
+
+    /** Više obaveštenja u kratkom roku → jedno osvežavanje. */
+    private void later() {
+        h.removeCallbacks(rebuildLater);
+        h.postDelayed(rebuildLater, 400);
+    }
+
+    private void rebuild() {
+        StatusBarNotification[] arr;
+        try {
+            arr = getActiveNotifications();
+        } catch (Exception e) {
+            return;
+        }
+        if (arr == null) arr = new StatusBarNotification[0];
+        Set<String> msgApps = Prefs.set(this, "msg_apps");
+        ArrayList<Item> out = new ArrayList<>();
+        for (StatusBarNotification sbn : arr) {
+            try {
+                Notification n = sbn.getNotification();
+                if (n == null || getPackageName().equals(sbn.getPackageName())) continue;
+                if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+                if (sbn.isOngoing() || (n.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0) continue;
+                Bundle ex = n.extras;
+                if (ex == null) continue;
+                CharSequence title = ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
+                CharSequence person = ex.getCharSequence(Notification.EXTRA_TITLE);
+                if (title == null) title = person;
+                CharSequence text = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
+                if (text == null) text = ex.getCharSequence(Notification.EXTRA_TEXT);
+                Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
+                if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
+                    Bundle last = (Bundle) msgs[msgs.length - 1];
+                    CharSequence t = last.getCharSequence("text");
+                    CharSequence s = last.getCharSequence("sender");
+                    if (t != null) text = (s != null && title != null && !s.toString().contentEquals(title)) ? s + ": " + t : t;
+                }
+                if (text == null) {
+                    CharSequence[] lines = ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+                    if (lines != null && lines.length > 0) text = lines[lines.length - 1];
+                }
+                if (title == null && text == null) continue;
+                Item it = new Item();
+                it.key = sbn.getKey();
+                it.pkg = sbn.getPackageName();
+                it.app = label(it.pkg);
+                it.title = title == null ? it.app : title.toString();
+                it.text = text == null ? "" : text.toString();
+                it.time = sbn.getPostTime();
+                it.intent = n.contentIntent;
+                it.msg = Notification.CATEGORY_MESSAGE.equals(n.category) || msgApps.contains(it.pkg) || msgs != null;
+                out.add(it);
+            } catch (Exception ignored) {
+            }
+        }
+        Collections.sort(out, (a, b) -> Long.compare(b.time, a.time));
+        items = out;
+        fire();
+    }
+
+    private String label(String pkg) {
+        String l = LABELS.get(pkg);
+        if (l == null) {
+            try {
+                PackageManager pm = getPackageManager();
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                l = pm.getApplicationLabel(ai).toString();
+            } catch (Exception e) {
+                l = pkg;
+            }
+            LABELS.put(pkg, l);
+        }
+        return l;
+    }
+
+    private static void fire() {
+        Runnable r = listener;
+        if (r != null) r.run();
+    }
+
+    static List<Item> messages() {
+        ArrayList<Item> o = new ArrayList<>();
+        for (Item i : items) if (i.msg) o.add(i);
+        return o;
+    }
+
+    static List<Item> others() {
+        ArrayList<Item> o = new ArrayList<>();
+        for (Item i : items) if (!i.msg) o.add(i);
+        return o;
+    }
+
+    static void open(Context c, Item it) {
+        try {
+            if (it.intent != null) {
+                it.intent.send();
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        Intent li = c.getPackageManager().getLaunchIntentForPackage(it.pkg);
+        if (li != null) Apps.start(c, li);
+    }
+
+    static void dismiss(String key) {
+        NotifService s = inst;
+        if (s != null) {
+            try {
+                s.cancelNotification(key);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    static void dismissAll(boolean messagesToo) {
+        NotifService s = inst;
+        if (s == null) return;
+        for (Item i : items) {
+            if (!messagesToo && i.msg) continue;
+            try {
+                s.cancelNotification(i.key);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    static boolean connected() {
+        return inst != null;
+    }
+
+    static boolean enabled(Context c) {
+        String flat = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return flat != null && flat.contains(c.getPackageName());
+    }
+
+    static void rebind(Context c) {
+        try {
+            requestRebind(new ComponentName(c, NotifService.class));
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void openSettings(Context c) {
+        if (!Apps.start(c, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
+            Apps.start(c, new Intent(Settings.ACTION_SETTINGS));
+    }
+}

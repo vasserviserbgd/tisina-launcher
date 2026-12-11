@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tišina Launcher</string>
+    <string name="lock_desc">Tišina Launcher koristi ovu uslugu samo da zaključa ekran kad dvaput dodirneš početni ekran (ako to izabereš u podešavanjima). Ne čita sadržaj ekrana i ne prati šta radiš.</string>
+</resources>
