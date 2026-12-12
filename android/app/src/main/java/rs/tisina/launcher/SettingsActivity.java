@@ -483,7 +483,8 @@ public class SettingsActivity extends Activity {
     private void gesturesSection() {
         section(null);
         gesture("Prevuci nagore", "g_up", false);
-        gesture("Prevuci nadole", "g_down", false);
+        sw("Nadole: levo obaveštenja, desno brza podešavanja", "Zavisi od toga na kojoj polovini ekrana počneš prevlačenje", "g_down_split");
+        if (!Prefs.b(this, "g_down_split")) gesture("Prevuci nadole", "g_down", false);
         gesture("Levi ekran (prevuci udesno)", "g_left", true);
         gesture("Desni ekran (prevuci ulevo)", "g_right", true);
         gesture("Dupli dodir", "g_double", false);

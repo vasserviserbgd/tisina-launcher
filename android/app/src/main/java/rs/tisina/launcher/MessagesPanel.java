@@ -80,9 +80,7 @@ final class MessagesPanel implements MainActivity.Side {
         nw.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, a.dp(50)), a.dp(50)));
         nw.setOnClickListener(v -> {
             Ui.haptic(v);
-            this.search.setText("");
-            this.search.setHint("Upiši ime ili broj telefona…");
-            Ui.showKb(this.search);
+            newMessage();
         });
         th.addView(nw);
         listCol.addView(th);
@@ -179,6 +177,12 @@ final class MessagesPanel implements MainActivity.Side {
 
         root.addView(listScroll, new LinearLayout.LayoutParams(-1, -1));
         renderList();
+    }
+
+    private void newMessage() {
+        search.setText("");
+        search.setHint("Upiši ime ili broj telefona…");
+        Ui.showKb(search);
     }
 
     private TextView pill(String s, int sp) {

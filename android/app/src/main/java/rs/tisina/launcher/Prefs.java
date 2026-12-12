@@ -76,6 +76,7 @@ final class Prefs {
         // Pokreti
         D.put("g_up", "drawer");
         D.put("g_down", "notifications");
+        D.put("g_down_split", true);
         D.put("g_left", "day");
         D.put("g_right", "searchmsg");
         D.put("g_double", "none");

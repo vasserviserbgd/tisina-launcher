@@ -135,8 +135,12 @@ final class Pager extends FrameLayout {
         }
     }
 
+    /** Gde je prst spušten (0 = levi kraj, 1 = desni) — za „levo obaveštenja, desno brza podešavanja“. */
+    float startFrac = 0.5f;
+
     private void down(MotionEvent ev) {
         downX = ev.getX();
+        startFrac = getWidth() > 0 ? ev.getX() / getWidth() : 0.5f;
         downY = ev.getY();
         decided = dragH = dragV = false;
         longPressed = false;

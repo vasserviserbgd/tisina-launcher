@@ -899,6 +899,12 @@ public class MainActivity extends Activity implements Pager.Listener {
 
     @Override
     public void onVertical(boolean up) {
+        if (!up && Prefs.b(this, "g_down_split")) {
+            // leva polovina → obaveštenja, desna → brza podešavanja
+            Ui.haptic(pager);
+            Actions.run(this, pager.startFrac < 0.5f ? "notifications" : "quick", "", null);
+            return;
+        }
         gesture(up ? "g_up" : "g_down", null);
     }
 
