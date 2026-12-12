@@ -67,10 +67,25 @@ final class MessagesPanel implements MainActivity.Side {
         listCol = new LinearLayout(a);
         listCol.setOrientation(LinearLayout.VERTICAL);
         listScroll.addView(listCol, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout th = new LinearLayout(a);
+        th.setOrientation(LinearLayout.HORIZONTAL);
+        th.setGravity(Gravity.CENTER_VERTICAL);
+        th.setPadding(0, 0, 0, a.dp(10));
         TextView title = Ui.text(a, "Razgovori", 28, tc);
         title.setTypeface(Ui.font(a));
-        title.setPadding(a.dp(4), 0, a.dp(4), a.dp(10));
-        listCol.addView(title);
+        title.setPadding(a.dp(4), 0, a.dp(4), 0);
+        th.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView nw = Ui.text(a, "+ Nova poruka", 14, ac);
+        nw.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+        nw.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, a.dp(50)), a.dp(50)));
+        nw.setOnClickListener(v -> {
+            Ui.haptic(v);
+            search.setText("");
+            search.setHint("Upiši ime ili broj telefona…");
+            Ui.showKb(search);
+        });
+        th.addView(nw);
+        listCol.addView(th);
         search = new EditText(a);
         search.setHint("Traži osobu ili započni razgovor…");
         search.setSingleLine();
@@ -263,7 +278,16 @@ final class MessagesPanel implements MainActivity.Side {
             shownKeys.add(cv.key);
             if (++n >= 80) break;
         }
-        if (!q.isEmpty() && q.length() >= 2) {
+        // upisan broj telefona → nova poruka na taj broj
+        if (q.matches("[+0-9 ()/-]{3,}")) {
+            list.addView(Rows.header(a, "Novi razgovor", null, null));
+            final String num = q.replaceAll("[ ()/-]", "");
+            String nm = Convos.nameFor(a, num);
+            LinearLayout r = simpleRow(nm != null ? nm : num, nm != null ? num : "Nova poruka na ovaj broj");
+            r.setOnClickListener(v -> openThread(nm != null ? Convos.key(nm) : Convos.key(num), nm != null ? nm : num, num));
+            list.addView(r, Rows.gap(a, 4));
+        }
+        if (!q.isEmpty() && q.length() >= 2 && !q.matches("[+0-9 ()/-]+")) {
             boolean head = false;
             for (String[] ct : Convos.contacts(a, q)) {
                 if (shownKeys.contains(Convos.key(ct[0]))) continue;
@@ -398,6 +422,7 @@ final class MessagesPanel implements MainActivity.Side {
         curPkg = null;
         compose.setText("");
         search.setText("");
+        search.setHint("Traži osobu ili započni razgovor…");
         Ui.hideKb(a);
         root.removeAllViews();
         root.addView(threadBox, new LinearLayout.LayoutParams(-1, -1));
@@ -517,12 +542,18 @@ final class MessagesPanel implements MainActivity.Side {
                 return;
             }
             if (Convos.sendSms(a, curNumber, text)) {
+                Toast.makeText(a, "SMS poslat", Toast.LENGTH_SHORT).show();
                 compose.setText("");
                 if (!Convos.canSms(a)) Convos.logOut(a, curKey, curName, Convos.SMS, text);
                 msgs.postDelayed(() -> {
                     if (curKey != null) renderThread(true);
                 }, 900);
-            } else Toast.makeText(a, "SMS nije poslat", Toast.LENGTH_LONG).show();
+            } else {
+                // npr. dva SIM-a bez podrazumevanog za SMS — otvori aplikaciju za poruke sa tekstom
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(curNumber))).putExtra("sms_body", text);
+                if (Apps.start(a, i)) compose.setText("");
+                else Toast.makeText(a, "SMS nije poslat", Toast.LENGTH_LONG).show();
+            }
             return;
         }
         NotifService.Item it = Convos.replyItem(curKey, curPkg);

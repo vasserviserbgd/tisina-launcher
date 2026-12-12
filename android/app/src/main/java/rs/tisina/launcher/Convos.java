@@ -360,7 +360,11 @@ final class Convos {
 
     static boolean sendSms(Context c, String number, String text) {
         try {
-            SmsManager sm = android.os.Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
+            SmsManager sm;
+            int sub = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
+            if (sub != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+                sm = SmsManager.getSmsManagerForSubscriptionId(sub);
+            else return false; // nema podrazumevanog SIM-a za SMS
             ArrayList<String> parts = sm.divideMessage(text);
             if (parts.size() > 1) sm.sendMultipartTextMessage(number, null, parts, null, null);
             else sm.sendTextMessage(number, null, text, null, null);
