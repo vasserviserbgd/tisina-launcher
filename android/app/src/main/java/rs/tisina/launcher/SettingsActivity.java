@@ -872,7 +872,7 @@ public class SettingsActivity extends Activity {
                 toast("Podešavanja su vraćena");
             }
         } catch (Exception e) {
-            toast(req == REQ_IMPORT ? "Fajl nije ispravan" : "Greška: " + e.getMessage());
+            toast(req == REQ_IMPORT ? "Fajl nije ispravan" + (e instanceof org.json.JSONException && e.getMessage() != null ? " — " + e.getMessage() : "") : "Greška: " + e.getMessage());
         }
         render();
     }

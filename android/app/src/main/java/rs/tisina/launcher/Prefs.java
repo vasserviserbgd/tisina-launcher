@@ -257,7 +257,10 @@ final class Prefs {
 
     static void importJson(Context c, String json) throws JSONException {
         JSONObject root = new JSONObject(json);
-        if (!"tisina-launcher".equals(root.optString("app"))) throw new JSONException("Nije Tišina Launcher fajl");
+        // prima i kopije iz ranije verzije launchera (isti format podešavanja)
+        String app = root.optString("app");
+        if (!app.endsWith("-launcher") || root.optJSONObject("prefs") == null)
+            throw new JSONException("Ovo nije fajl sa podešavanjima launchera");
         JSONObject p = root.getJSONObject("prefs");
         SharedPreferences.Editor e = get(c).edit().clear();
         Iterator<String> it = p.keys();
