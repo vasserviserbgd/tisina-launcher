@@ -676,6 +676,14 @@ public class SettingsActivity extends Activity {
         sw("Tastatura u panelu pretrage", "Kad prevučeš do pretrage", "search_kb");
         sw("Pretraga kontakata", null, "search_contacts");
         sw("Omiljeni kontakti u panelu pretrage", "Kontakti sa zvezdicom — dodir poziva, dugi dodir šalje SMS", "search_fav");
+        sw("Nedavno korišćene aplikacije", "Prikazuju se u pretrazi pre kucanja i idu prve u rezultatima", "search_recent");
+        slider("Broj nedavnih aplikacija", "search_recent_n", 4, 12, "");
+        sw("Nazivi ispod nedavnih", null, "search_recent_labels");
+        sw("Odmah otvori jedini rezultat", "Kad samo jedna aplikacija odgovara upitu", "search_auto");
+        row("Obriši nedavno korišćene", null, null, v -> {
+            Apps.clearRecent(this);
+            Toast.makeText(this, "Obrisano", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void pickHidden() {

@@ -20,7 +20,7 @@ final class Prefs {
 
     /** Ključevi koji su podaci (zadaci, beleške…), a ne podešavanja. */
     static final String[] DATA_KEYS = {"tasks", "reminders", "note", "focus_end", "focus_total", "focus_dnd_set", "timer_end", "timer_total",
-            "w_json", "w_time", "w_key", "w_err", "w_geo", "w_lat", "w_lon", "w_place", "w_place_now", "w_loc_lat", "w_loc_lon"};
+            "w_json", "w_time", "w_key", "w_err", "w_geo", "w_lat", "w_lon", "w_place", "w_place_now", "w_loc_lat", "w_loc_lon", "recent_apps"};
 
     static final String DEFAULT_MSG_APPS = "[\"com.viber.voip\",\"com.whatsapp\",\"com.whatsapp.w4b\","
             + "\"com.google.android.apps.messaging\",\"com.samsung.android.messaging\",\"com.android.mms\","
@@ -92,6 +92,10 @@ final class Prefs {
         D.put("search_kb", false);
         D.put("search_contacts", true);
         D.put("search_fav", true);
+        D.put("search_recent", true);
+        D.put("search_recent_n", 8);
+        D.put("search_recent_labels", false);
+        D.put("search_auto", false);
         // Pregled dana
         D.put("day_name", "");
         D.put("day_quote", true);

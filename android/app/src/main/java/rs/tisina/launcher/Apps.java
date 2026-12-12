@@ -18,10 +18,13 @@ import android.util.LruCache;
 import android.view.View;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+
 import java.text.Collator;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -298,6 +301,7 @@ final class Apps {
                     if (from != null && from.getWidth() > 0 && Prefs.b(c, "anim"))
                         o = ActivityOptions.makeClipRevealAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
                     la.startShortcut(app.sc, null, o);
+                    remember(c, key);
                     return true;
                 } catch (Exception ignored) {
                 }
@@ -305,7 +309,10 @@ final class Apps {
             Toast.makeText(c, "Prečica više ne postoji", Toast.LENGTH_SHORT).show();
             return false;
         }
-        if (app != null && app.intent != null && start(c, new Intent(app.intent))) return true;
+        if (app != null && app.intent != null && start(c, new Intent(app.intent))) {
+            remember(c, key);
+            return true;
+        }
         String pkg, cls;
         if (app != null) {
             pkg = app.pkg;
@@ -324,13 +331,57 @@ final class Apps {
             opts = ActivityOptions.makeClipRevealAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
         try {
             c.startActivity(i, opts);
+            remember(c, key);
             return true;
         } catch (Exception e) {
             Intent li = c.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (li != null && start(c, li)) return true;
+            if (li != null && start(c, li)) {
+                remember(c, key);
+                return true;
+            }
         }
         Toast.makeText(c, "Aplikacija nije pronađena", Toast.LENGTH_SHORT).show();
         return false;
+    }
+
+    // ---------------- Nedavno korišćene ----------------
+
+    static final int MAX_RECENT = 12;
+
+    /** Pamti otvorenu aplikaciju na vrhu liste nedavnih (samo na telefonu). */
+    static void remember(Context c, String key) {
+        if (key == null || key.isEmpty()) return;
+        JSONArray old = Prefs.arr(c, "recent_apps");
+        JSONArray out = new JSONArray();
+        out.put(key);
+        for (int n = 0; n < old.length() && out.length() < MAX_RECENT; n++) {
+            String k = old.optString(n);
+            if (!k.isEmpty() && !k.equals(key)) out.put(k);
+        }
+        Prefs.data(c, "recent_apps", out.toString());
+    }
+
+    static void forget(Context c, String key) {
+        JSONArray old = Prefs.arr(c, "recent_apps");
+        JSONArray out = new JSONArray();
+        for (int n = 0; n < old.length(); n++) if (!old.optString(n).equals(key)) out.put(old.optString(n));
+        Prefs.data(c, "recent_apps", out.toString());
+    }
+
+    static void clearRecent(Context c) {
+        Prefs.data(c, "recent_apps", "[]");
+    }
+
+    /** Nedavno otvorene aplikacije koje su još instalirane, najnovija prva. */
+    static List<App> recent(Context c, int max) {
+        ArrayList<App> out = new ArrayList<>();
+        JSONArray keys = Prefs.arr(c, "recent_apps");
+        HashSet<String> seen = new HashSet<>();
+        for (int n = 0; n < keys.length() && out.size() < max; n++) {
+            App a = find(c, keys.optString(n));
+            if (a != null && seen.add(a.key())) out.add(a);
+        }
+        return out;
     }
 
     static boolean start(Context c, Intent i) {

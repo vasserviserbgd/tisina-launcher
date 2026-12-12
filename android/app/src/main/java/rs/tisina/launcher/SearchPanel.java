@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.provider.Settings;
 import android.provider.ContactsContract;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -17,9 +18,12 @@ import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +37,8 @@ final class SearchPanel implements MainActivity.Side {
     private final ScrollView sv;
     private final int tc, ac;
     private Runnable first;
+    /** Da se jedini rezultat ne otvara ponovo dok se upit ne promeni. */
+    private String autoDone = "";
 
     SearchPanel(MainActivity act, boolean messages) {
         a = act;
@@ -128,7 +134,11 @@ final class SearchPanel implements MainActivity.Side {
         first = null;
         final String q = input.getText().toString().trim();
         if (q.isEmpty()) {
+            autoDone = "";
             boolean any = false;
+            if (Prefs.b(a, "search_recent")) {
+                any = renderRecent();
+            }
             if (Prefs.b(a, "search_fav")) {
                 renderFavorites();
                 any = true;
@@ -152,7 +162,7 @@ final class SearchPanel implements MainActivity.Side {
         }
 
         // aplikacije
-        List<Apps.App> apps = Apps.search(Apps.all(a), q);
+        List<Apps.App> apps = boostRecent(Apps.search(Apps.all(a), q), q);
         if (!apps.isEmpty()) {
             results.addView(Rows.header(a, "Aplikacije", null, null));
             for (int n = 0; n < Math.min(8, apps.size()); n++) {
@@ -161,9 +171,26 @@ final class SearchPanel implements MainActivity.Side {
                     Ui.haptic(v);
                     Apps.launch(a, app.key(), v);
                 });
+                row.setOnLongClickListener(v -> {
+                    Ui.longHaptic(v);
+                    appMenu(app, v, false);
+                    return true;
+                });
                 if (first == null) first = () -> Apps.launch(a, app.key(), null);
                 results.addView(row);
             }
+        }
+
+        // samo jedna aplikacija odgovara upitu — otvori je odmah (ako je uključeno)
+        if (apps.size() == 1 && calc == null && q.length() >= 2 && Prefs.b(a, "search_auto") && !q.equals(autoDone)) {
+            autoDone = q;
+            final Apps.App only = apps.get(0);
+            input.postDelayed(() -> {
+                if (input.getText().toString().trim().equals(q)) {
+                    Ui.hideKb(a);
+                    Apps.launch(a, only.key(), null);
+                }
+            }, 250);
         }
 
         // kontakti
@@ -188,6 +215,105 @@ final class SearchPanel implements MainActivity.Side {
         results.addView(row("Pretraži web: „" + q + "“", null, false, null, v -> web(q)));
         results.addView(row("Traži u Play prodavnici", null, false, null,
                 v -> Apps.start(a, new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(q))))));
+    }
+
+    /** Nedavno korišćene aplikacije: dodir = otvori, dugi dodir = meni. */
+    private boolean renderRecent() {
+        int max = Math.max(4, Prefs.i(a, "search_recent_n"));
+        List<Apps.App> rec = Apps.recent(a, max);
+        if (rec.isEmpty()) return false;
+        results.addView(Rows.header(a, "Nedavno korišćene", "Obriši", v -> {
+            Apps.clearRecent(a);
+            render();
+        }));
+        GridLayout grid = new GridLayout(a);
+        grid.setColumnCount(4);
+        int w = a.getResources().getDisplayMetrics().widthPixels - a.dp(36);
+        boolean labels = Prefs.b(a, "search_recent_labels");
+        for (final Apps.App app : rec) {
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(a.dp(4), a.dp(10), a.dp(4), a.dp(10));
+            col.setBackground(Ui.ripple(null, a.dp(16)));
+            ImageView ic = new ImageView(a);
+            ic.setImageDrawable(Apps.icon(a, app));
+            col.addView(ic, new LinearLayout.LayoutParams(a.dp(44), a.dp(44)));
+            if (labels) {
+                TextView nm = Ui.text(a, app.label, 12, Ui.alpha(tc, 0.8f));
+                nm.setSingleLine();
+                nm.setEllipsize(TextUtils.TruncateAt.END);
+                nm.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+                np.topMargin = a.dp(6);
+                col.addView(nm, np);
+            }
+            col.setContentDescription(app.label);
+            col.setOnClickListener(v -> {
+                Ui.haptic(v);
+                Apps.launch(a, app.key(), v);
+            });
+            col.setOnLongClickListener(v -> {
+                Ui.longHaptic(v);
+                appMenu(app, v, true);
+                return true;
+            });
+            GridLayout.LayoutParams gp = new GridLayout.LayoutParams();
+            gp.width = w / 4;
+            grid.addView(col, gp);
+        }
+        results.addView(grid, Rows.gap(a, 4));
+        return true;
+    }
+
+    /** Nedavno korišćene koje počinju upitom idu na vrh rezultata. */
+    private List<Apps.App> boostRecent(List<Apps.App> apps, String q) {
+        if (apps.size() < 2) return apps;
+        String nq = Apps.norm(q).trim();
+        List<Apps.App> rec = Apps.recent(a, Apps.MAX_RECENT);
+        ArrayList<Apps.App> top = new ArrayList<>();
+        for (Apps.App r : rec)
+            for (Apps.App x : apps)
+                if (x.key().equals(r.key()) && x.norm.startsWith(nq)) top.add(x);
+        if (top.isEmpty()) return apps;
+        ArrayList<Apps.App> out = new ArrayList<>(top);
+        for (Apps.App x : apps) if (!top.contains(x)) out.add(x);
+        return out;
+    }
+
+    private void appMenu(final Apps.App app, View anchor, boolean inRecent) {
+        PopupMenu pm = new PopupMenu(a, anchor, Gravity.END);
+        final boolean has = Prefs.hasShortcut(a, app.key());
+        pm.getMenu().add(0, 1, 0, has ? "Ukloni sa početnog ekrana" : "Dodaj na početni ekran");
+        if (inRecent) pm.getMenu().add(0, 2, 1, "Ukloni iz nedavnih");
+        if (!app.isShortcut()) {
+            pm.getMenu().add(0, 3, 2, "Informacije o aplikaciji");
+            pm.getMenu().add(0, 4, 3, "Deinstaliraj");
+        }
+        pm.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    if (has) Prefs.removeShortcut(a, app.key());
+                    else if (!Prefs.addShortcut(a, app.key(), ""))
+                        Toast.makeText(a, "Najviše 10 prečica — ukloni neku u podešavanjima", Toast.LENGTH_LONG).show();
+                    else Toast.makeText(a, "Dodato na početni ekran", Toast.LENGTH_SHORT).show();
+                    a.onResumeRebuild();
+                    return true;
+                case 2:
+                    Apps.forget(a, app.key());
+                    render();
+                    return true;
+                case 3:
+                    Apps.start(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)));
+                    return true;
+                case 4:
+                    Apps.start(a, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)));
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        pm.show();
     }
 
     private void contacts(String q) {
