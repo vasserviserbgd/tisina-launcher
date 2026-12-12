@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.GridLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -103,13 +102,9 @@ final class SearchPanel implements MainActivity.Side {
         wxNow.setEllipsize(TextUtils.TruncateAt.END);
         wxNow.setPadding(a.dp(6), 0, a.dp(6), a.dp(10));
         wxBox.addView(wxNow);
-        HorizontalScrollView hs = new HorizontalScrollView(a);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
         wxRow = new LinearLayout(a);
         wxRow.setOrientation(LinearLayout.HORIZONTAL);
-        hs.addView(wxRow);
-        wxBox.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        wxBox.addView(wxRow, new LinearLayout.LayoutParams(-1, -2));
         wxBox.setVisibility(View.GONE);
 
         if (bottom) {
@@ -183,7 +178,10 @@ final class SearchPanel implements MainActivity.Side {
     void showWeather() {
         boolean on = Prefs.b(a, "search_weather") && Prefs.b(a, "weather_on")
                 && input.getText().toString().trim().isEmpty();
-        List<Weather.Hour> hs = on ? Weather.hours(a, 24) : new ArrayList<>();
+        // samo onoliko sati koliko stane u širinu ekrana, bez skrolovanja
+        int w = a.getResources().getDisplayMetrics().widthPixels - a.dp(44);
+        int fit = Math.max(4, Math.min(8, w / a.dp(52)));
+        List<Weather.Hour> hs = on ? Weather.hours(a, fit) : new ArrayList<>();
         if (hs.isEmpty()) {
             wxBox.setVisibility(View.GONE);
             return;
@@ -195,10 +193,10 @@ final class SearchPanel implements MainActivity.Side {
             LinearLayout col = new LinearLayout(a);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
-            col.setPadding(a.dp(4), 0, a.dp(4), 0);
+            col.setPadding(0, 0, 0, 0);
             TextView tm = Ui.text(a, h.time, 12, Ui.alpha(tc, h.time.equals("Sad") ? 0.95f : 0.55f));
             tm.setGravity(Gravity.CENTER);
-            col.addView(tm, new LinearLayout.LayoutParams(a.dp(48), -2));
+            col.addView(tm, new LinearLayout.LayoutParams(-1, -2));
             TextView ic = Ui.text(a, h.icon, 20, tc);
             ic.setGravity(Gravity.CENTER);
             ic.setPadding(0, a.dp(4), 0, a.dp(2));
@@ -209,7 +207,7 @@ final class SearchPanel implements MainActivity.Side {
             TextView rn = Ui.text(a, h.rain >= 20 ? h.rain + "%" : " ", 11, ac);
             rn.setGravity(Gravity.CENTER);
             col.addView(rn, new LinearLayout.LayoutParams(-1, -2));
-            wxRow.addView(col);
+            wxRow.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         }
     }
 
