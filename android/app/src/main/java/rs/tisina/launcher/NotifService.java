@@ -150,6 +150,7 @@ public class NotifService extends NotificationListenerService {
                 it.intent = n.contentIntent;
                 it.msg = Notification.CATEGORY_MESSAGE.equals(n.category) || msgApps.contains(it.pkg) || msgs != null;
                 findReply(n, it);
+                if (it.msg) Convos.log(this, it.pkg, n, it.title, it.time);
                 out.add(it);
             } catch (Exception ignored) {
             }

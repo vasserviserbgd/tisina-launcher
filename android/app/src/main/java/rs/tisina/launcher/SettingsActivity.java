@@ -625,6 +625,13 @@ public class SettingsActivity extends Activity {
                             v -> Apps.start(this, new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
             }
         }
+        section("Razgovori");
+        sw("Čuvaj poruke iz obaveštenja", "Viber, WhatsApp, Messenger… — samo na telefonu, za panel Razgovori", "conv_store");
+        slider("Koliko dana čuvati", "conv_days", 7, 180, "");
+        row("Obriši sačuvane poruke", null, null, v -> {
+            Convos.forgetAll(this);
+            Toast.makeText(this, "Obrisano", Toast.LENGTH_SHORT).show();
+        });
         if (!Prefs.b(this, "day_msgs")) return;
         section("Poruke");
         Set<String> ma = Prefs.set(this, "msg_apps");
@@ -674,6 +681,7 @@ public class SettingsActivity extends Activity {
         row("Skrivene aplikacije", hidden.isEmpty() ? "Nema — dugi dodir u listi → Sakrij" : hidden.size() + " skriveno (vide se samo u pretrazi)",
                 chevron(), v -> pickHidden());
         section("Pretraga");
+        sw("Google pretraga na početnom ekranu", "Diskretno polje na dnu — dugi dodir za glasovnu pretragu", "home_google");
         choice("Polje za pretragu", "search_pos", new String[]{"bottom", "top"}, new String[]{"Dole (bliže palcu)", "Gore"});
         sw("Vreme po satima u pretrazi", "Prikazuje se dok ne počneš da kucaš", "search_weather");
         sw("Tastatura u panelu pretrage", "Kad prevučeš do pretrage", "search_kb");

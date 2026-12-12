@@ -91,6 +91,10 @@ final class Prefs {
         D.put("hidden", "[]");
         D.put("search_kb", false);
         D.put("quick_reply", true);
+        D.put("conv_store", true);
+        D.put("conv_days", 60);
+        D.put("conv_seen", "");
+        D.put("home_google", true);
         D.put("search_pos", "bottom");
         D.put("search_weather", true);
         D.put("search_contacts", true);

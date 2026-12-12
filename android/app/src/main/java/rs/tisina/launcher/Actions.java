@@ -27,7 +27,7 @@ final class Actions {
             case "day": return "Pregled dana";
             case "searchmsg": return "Pretraga i omiljeni kontakti";
             case "search": return "Pretraga";
-            case "messages": return "Poruke";
+            case "messages": return "Razgovori";
             case "drawer": return "Sve aplikacije";
             case "notifications": return "Obaveštenja";
             case "quick": return "Brza podešavanja";

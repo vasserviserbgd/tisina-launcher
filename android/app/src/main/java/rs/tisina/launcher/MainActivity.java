@@ -486,8 +486,41 @@ public class MainActivity extends Activity implements Pager.Listener {
                 col.addView(scroll, fill);
                 break;
         }
+        if (Prefs.b(this, "home_google")) {
+            // diskretna Google pretraga na dnu: dodir = pretraga, dugi dodir = glasovna
+            TextView gs = new TextView(this);
+            gs.setText("G   Pretraži Google");
+            gs.setTextSize(14);
+            gs.setTextColor(Ui.alpha(tc, 0.45f));
+            gs.setTypeface(Ui.font(this));
+            gs.setGravity(Gravity.CENTER_VERTICAL);
+            gs.setPadding(dp(20), 0, dp(20), 0);
+            gs.setBackground(Ui.ripple(Ui.outline(0x0DFFFFFF, Ui.alpha(tc, 0.12f), dp(1), dp(50)), dp(50)));
+            gs.setOnClickListener(v -> {
+                Ui.haptic(v);
+                googleSearch(false);
+            });
+            gs.setOnLongClickListener(v -> {
+                Ui.longHaptic(v);
+                googleSearch(true);
+                return true;
+            });
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, dp(44));
+            gp.topMargin = dp(14);
+            col.addView(gs, gp);
+        }
         pager.setScrollChild(scroll);
         return col;
+    }
+
+    private void googleSearch(boolean voice) {
+        String g = "com.google.android.googlequicksearchbox";
+        if (voice) {
+            Intent v = new Intent("android.speech.action.WEB_SEARCH").setPackage(g);
+            if (Apps.start(this, v) || Apps.start(this, new Intent("android.speech.action.WEB_SEARCH"))) return;
+        }
+        if (Apps.start(this, new Intent("android.search.action.GLOBAL_SEARCH").setPackage(g))) return;
+        Apps.start(this, new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/")));
     }
 
     private LinearLayout shortcutsView(int g, int tc) {
