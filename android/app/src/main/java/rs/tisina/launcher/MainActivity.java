@@ -19,6 +19,7 @@ import android.provider.CalendarContract;
 import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -247,6 +248,44 @@ public class MainActivity extends Activity implements Pager.Listener {
             if (resumed) pager.animateTo(1);
             else pager.jumpHome();
         }
+    }
+
+    // Povratak prevlačenjem levo/desno u razgovorima i listi aplikacija —
+    // neki telefoni (npr. Honor) ne šalju pokret „nazad“ početnom ekranu.
+    private float bx, by;
+    private boolean bTrack, bDone;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        boolean overlay = (convoWrap != null && convoWrap.getParent() != null) || (drawer != null && drawer.isOpen());
+        if (overlay && Prefs.b(this, "swipe_back")) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    bx = ev.getRawX();
+                    by = ev.getRawY();
+                    bTrack = true;
+                    bDone = false;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (bTrack && !bDone) {
+                        float dx = ev.getRawX() - bx, dy = ev.getRawY() - by;
+                        if (Math.abs(dy) > dp(36) && Math.abs(dy) > Math.abs(dx)) bTrack = false;
+                        else if (Math.abs(dx) > dp(90) && Math.abs(dx) > 2 * Math.abs(dy)) {
+                            bDone = true;
+                            MotionEvent c = MotionEvent.obtain(ev);
+                            c.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(c);
+                            c.recycle();
+                            Ui.haptic(root);
+                            onBackPressed();
+                            return true;
+                        }
+                    }
+                    break;
+            }
+            if (bDone) return true;
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override
