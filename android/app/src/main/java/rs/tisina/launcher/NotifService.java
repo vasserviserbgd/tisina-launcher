@@ -32,7 +32,13 @@ public class NotifService extends NotificationListenerService {
         /** Radnja „Odgovori“ iz obaveštenja (Viber, WhatsApp, Messenger…), ako postoji. */
         Notification.Action reply;
         android.app.RemoteInput replyInput;
+        /** Radnja „Označi kao pročitano“ iz obaveštenja, ako postoji. */
+        Notification.Action read;
     }
+
+    /** Poslednja primljena poruka po razgovoru i ono što sam poslao odavde — da se moj odgovor ne prikazuje kao nova poruka. */
+    private static final HashMap<String, String> lastIn = new HashMap<>();
+    private static final HashMap<String, String> sent = new HashMap<>();
 
     static volatile List<Item> items = new ArrayList<>();
     static volatile Runnable listener;
@@ -99,11 +105,31 @@ public class NotifService extends NotificationListenerService {
                 CharSequence text = ex.getCharSequence(Notification.EXTRA_BIG_TEXT);
                 if (text == null) text = ex.getCharSequence(Notification.EXTRA_TEXT);
                 Parcelable[] msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES);
-                if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
-                    Bundle last = (Bundle) msgs[msgs.length - 1];
-                    CharSequence t = last.getCharSequence("text");
-                    CharSequence s = last.getCharSequence("sender");
-                    if (t != null) text = (s != null && title != null && !s.toString().contentEquals(title)) ? s + ": " + t : t;
+                if (msgs != null && msgs.length > 0) {
+                    // poslednja poruka koju je poslao neko drugi (moje poruke nemaju pošiljaoca ili nose moje ime)
+                    CharSequence self = ex.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME);
+                    if (self == null && android.os.Build.VERSION.SDK_INT >= 28) {
+                        android.app.Person me = ex.getParcelable(Notification.EXTRA_MESSAGING_PERSON);
+                        if (me != null) self = me.getName();
+                    }
+                    Bundle pick = null;
+                    for (int m = msgs.length - 1; m >= 0 && pick == null; m--) {
+                        if (!(msgs[m] instanceof Bundle)) continue;
+                        Bundle b = (Bundle) msgs[m];
+                        CharSequence s = b.getCharSequence("sender");
+                        if (s == null && android.os.Build.VERSION.SDK_INT >= 28) {
+                            android.app.Person p = b.getParcelable("sender_person");
+                            if (p != null) s = p.getName();
+                        }
+                        if (s == null || (self != null && self.toString().contentEquals(s))) continue;
+                        pick = b;
+                    }
+                    if (pick == null && msgs[msgs.length - 1] instanceof Bundle) pick = (Bundle) msgs[msgs.length - 1];
+                    if (pick != null) {
+                        CharSequence t = pick.getCharSequence("text");
+                        CharSequence s = pick.getCharSequence("sender");
+                        if (t != null) text = (s != null && title != null && !s.toString().contentEquals(title)) ? s + ": " + t : t;
+                    }
                 }
                 if (text == null) {
                     CharSequence[] lines = ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
@@ -116,6 +142,10 @@ public class NotifService extends NotificationListenerService {
                 it.app = label(it.pkg);
                 it.title = title == null ? it.app : title.toString();
                 it.text = text == null ? "" : text.toString();
+                String mine = sent.get(it.key);
+                if (mine != null && !it.text.isEmpty() && it.text.contains(mine) && lastIn.containsKey(it.key))
+                    it.text = lastIn.get(it.key); // obaveštenje sad prikazuje moj odgovor — zadrži njihovu poruku
+                else if (!it.text.isEmpty()) lastIn.put(it.key, it.text);
                 it.time = sbn.getPostTime();
                 it.intent = n.contentIntent;
                 it.msg = Notification.CATEGORY_MESSAGE.equals(n.category) || msgApps.contains(it.pkg) || msgs != null;
@@ -158,6 +188,29 @@ public class NotifService extends NotificationListenerService {
         }
         it.reply = best;
         it.replyInput = bestIn;
+        for (Notification.Action ac : all) {
+            if (ac == null || ac.actionIntent == null) continue;
+            android.app.RemoteInput[] ins = ac.getRemoteInputs();
+            if (ins != null && ins.length > 0) continue;
+            boolean sem = android.os.Build.VERSION.SDK_INT >= 28
+                    && ac.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ;
+            String t = ac.title == null ? "" : ac.title.toString().toLowerCase(java.util.Locale.ROOT);
+            if (sem || t.contains("pročitan") || t.contains("procitan") || t.contains("прочитан") || t.contains("read")) {
+                it.read = ac;
+                break;
+            }
+        }
+    }
+
+    /** Označi kao pročitano (ako aplikacija to podržava) i ukloni obaveštenje. */
+    static void markRead(Context c, Item it) {
+        if (it.read != null) {
+            try {
+                it.read.actionIntent.send();
+            } catch (Exception ignored) {
+            }
+        }
+        dismiss(it.key);
     }
 
     /** Pošalji odgovor kroz obaveštenje, bez otvaranja aplikacije. */
@@ -169,6 +222,7 @@ public class NotifService extends NotificationListenerService {
             b.putCharSequence(it.replyInput.getResultKey(), text);
             android.app.RemoteInput.addResultsToIntent(new android.app.RemoteInput[]{it.replyInput}, fill, b);
             it.reply.actionIntent.send(c, 0, fill);
+            sent.put(it.key, text.trim());
             return true;
         } catch (Exception e) {
             return false;

@@ -144,17 +144,35 @@ final class Rows {
             tx.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(tx);
         }
-        if (it.reply != null && Prefs.b(c, "quick_reply")) {
-            TextView rp = Ui.text(c, "Odgovori", 13, Ui.accent(c));
-            rp.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
-            rp.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, dp(c, 50)), dp(c, 50)));
-            rp.setOnClickListener(v -> {
+        if (it.msg || it.reply != null || it.read != null) {
+            LinearLayout acts = new LinearLayout(c);
+            acts.setOrientation(LinearLayout.HORIZONTAL);
+            acts.setGravity(Gravity.CENTER_VERTICAL);
+            if (it.reply != null && Prefs.b(c, "quick_reply")) {
+                TextView rp = Ui.text(c, "Odgovori", 13, Ui.accent(c));
+                rp.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
+                rp.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, dp(c, 50)), dp(c, 50)));
+                rp.setOnClickListener(v -> {
+                    Ui.haptic(v);
+                    replyDialog(a, it);
+                });
+                LinearLayout.LayoutParams rpl = lp(-2, -2);
+                rpl.rightMargin = dp(c, 8);
+                acts.addView(rp, rpl);
+            }
+            // kvačica: označi kao pročitano i skloni poruku
+            TextView ok = Ui.text(c, "✓", 15, Ui.accent(c));
+            ok.setGravity(Gravity.CENTER);
+            ok.setContentDescription("Označi kao pročitano");
+            ok.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, dp(c, 50)), dp(c, 50)));
+            ok.setOnClickListener(v -> {
                 Ui.haptic(v);
-                replyDialog(a, it);
+                NotifService.markRead(a, it);
             });
-            LinearLayout.LayoutParams rpl = lp(-2, -2);
-            rpl.topMargin = dp(c, 8);
-            col.addView(rp, rpl);
+            acts.addView(ok, lp(dp(c, 40), dp(c, 30)));
+            LinearLayout.LayoutParams al = lp(-2, -2);
+            al.topMargin = dp(c, 8);
+            col.addView(acts, al);
         }
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         row.setOnClickListener(v -> {
