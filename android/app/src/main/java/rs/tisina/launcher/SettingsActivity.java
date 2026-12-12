@@ -631,6 +631,7 @@ public class SettingsActivity extends Activity {
         int installed = 0;
         for (Apps.App app : Apps.all(this)) if (ma.contains(app.pkg)) installed++;
         row("Aplikacije za poruke", installed + " izabrano — njihova obaveštenja idu u „Poruke“", chevron(), v -> pickMsgApps());
+        sw("Brzi odgovor", "Dugme „Odgovori“ na porukama — pišeš bez otvaranja aplikacije", "quick_reply");
     }
 
     private void pickMsgApps() {

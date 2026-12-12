@@ -90,6 +90,7 @@ final class Prefs {
         D.put("drawer_size", 18);
         D.put("hidden", "[]");
         D.put("search_kb", false);
+        D.put("quick_reply", true);
         D.put("search_pos", "bottom");
         D.put("search_weather", true);
         D.put("search_contacts", true);

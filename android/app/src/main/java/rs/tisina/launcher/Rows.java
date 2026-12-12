@@ -144,6 +144,18 @@ final class Rows {
             tx.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(tx);
         }
+        if (it.reply != null && Prefs.b(c, "quick_reply")) {
+            TextView rp = Ui.text(c, "Odgovori", 13, Ui.accent(c));
+            rp.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
+            rp.setBackground(Ui.ripple(Ui.round(0x14FFFFFF, dp(c, 50)), dp(c, 50)));
+            rp.setOnClickListener(v -> {
+                Ui.haptic(v);
+                replyDialog(a, it);
+            });
+            LinearLayout.LayoutParams rpl = lp(-2, -2);
+            rpl.topMargin = dp(c, 8);
+            col.addView(rp, rpl);
+        }
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         row.setOnClickListener(v -> {
             Ui.haptic(v);
@@ -156,6 +168,51 @@ final class Rows {
         });
         SwipeDismiss.attach(row, () -> NotifService.dismiss(it.key));
         return row;
+    }
+
+    /** Prozorčić za brzi odgovor na poruku iz obaveštenja. */
+    static void replyDialog(final MainActivity a, final NotifService.Item it) {
+        int tc = Ui.textColor(a);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a, 22), dp(a, 4), dp(a, 22), 0);
+        if (!it.text.isEmpty()) {
+            TextView last = Ui.text(a, it.text, 14, Ui.alpha(tc, 0.7f));
+            last.setMaxLines(4);
+            last.setEllipsize(TextUtils.TruncateAt.END);
+            last.setPadding(0, 0, 0, dp(a, 12));
+            box.addView(last);
+        }
+        final android.widget.EditText in = new android.widget.EditText(a);
+        in.setHint("Poruka…");
+        in.setTextColor(tc);
+        in.setHintTextColor(Ui.alpha(tc, 0.4f));
+        in.setMaxLines(5);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        box.addView(in, lp(-1, -2));
+        final android.app.AlertDialog d = Pickers.dialog(a)
+                .setTitle(it.title + "  ·  " + it.app)
+                .setView(box)
+                .setPositiveButton("Pošalji", null)
+                .setNegativeButton("Otkaži", null)
+                .create();
+        d.setOnShowListener(x -> d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String t = in.getText().toString().trim();
+            if (t.isEmpty()) return;
+            if (NotifService.reply(a, it, t)) {
+                android.widget.Toast.makeText(a, "Poslato", android.widget.Toast.LENGTH_SHORT).show();
+                d.dismiss();
+            } else {
+                android.widget.Toast.makeText(a, "Slanje nije uspelo — otvaram aplikaciju", android.widget.Toast.LENGTH_LONG).show();
+                d.dismiss();
+                NotifService.open(a, it);
+            }
+        }));
+        if (d.getWindow() != null)
+            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();
+        in.requestFocus();
     }
 
     static LinearLayout.LayoutParams gap(Context c, int bottomDp) {

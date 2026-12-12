@@ -29,6 +29,9 @@ public class NotifService extends NotificationListenerService {
         long time;
         boolean msg;
         PendingIntent intent;
+        /** Radnja „Odgovori“ iz obaveštenja (Viber, WhatsApp, Messenger…), ako postoji. */
+        Notification.Action reply;
+        android.app.RemoteInput replyInput;
     }
 
     static volatile List<Item> items = new ArrayList<>();
@@ -116,6 +119,7 @@ public class NotifService extends NotificationListenerService {
                 it.time = sbn.getPostTime();
                 it.intent = n.contentIntent;
                 it.msg = Notification.CATEGORY_MESSAGE.equals(n.category) || msgApps.contains(it.pkg) || msgs != null;
+                findReply(n, it);
                 out.add(it);
             } catch (Exception ignored) {
             }
@@ -123,6 +127,52 @@ public class NotifService extends NotificationListenerService {
         Collections.sort(out, (a, b) -> Long.compare(b.time, a.time));
         items = out;
         fire();
+    }
+
+    /** Traži radnju sa poljem za slobodan tekst — prvo u samom obaveštenju, pa u verziji za sat. */
+    private static void findReply(Notification n, Item it) {
+        Notification.Action best = null;
+        android.app.RemoteInput bestIn = null;
+        ArrayList<Notification.Action> all = new ArrayList<>();
+        if (n.actions != null) Collections.addAll(all, n.actions);
+        try {
+            all.addAll(new Notification.WearableExtender(n).getActions());
+        } catch (Exception ignored) {
+        }
+        for (Notification.Action ac : all) {
+            if (ac == null || ac.actionIntent == null) continue;
+            android.app.RemoteInput[] ins = ac.getRemoteInputs();
+            if (ins == null) continue;
+            for (android.app.RemoteInput ri : ins) {
+                if (ri == null || !ri.getAllowFreeFormInput()) continue;
+                boolean isReply = android.os.Build.VERSION.SDK_INT >= 28
+                        && ac.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_REPLY;
+                if (best == null || isReply) {
+                    best = ac;
+                    bestIn = ri;
+                }
+                break;
+            }
+            if (best != null && android.os.Build.VERSION.SDK_INT >= 28
+                    && best.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_REPLY) break;
+        }
+        it.reply = best;
+        it.replyInput = bestIn;
+    }
+
+    /** Pošalji odgovor kroz obaveštenje, bez otvaranja aplikacije. */
+    static boolean reply(Context c, Item it, String text) {
+        if (it.reply == null || it.replyInput == null || text.trim().isEmpty()) return false;
+        try {
+            Intent fill = new Intent();
+            Bundle b = new Bundle();
+            b.putCharSequence(it.replyInput.getResultKey(), text);
+            android.app.RemoteInput.addResultsToIntent(new android.app.RemoteInput[]{it.replyInput}, fill, b);
+            it.reply.actionIntent.send(c, 0, fill);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String label(String pkg) {
