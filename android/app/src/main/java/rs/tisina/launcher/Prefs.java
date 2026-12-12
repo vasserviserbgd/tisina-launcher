@@ -91,6 +91,7 @@ final class Prefs {
         D.put("hidden", "[]");
         D.put("search_kb", false);
         D.put("search_pos", "bottom");
+        D.put("search_weather", true);
         D.put("search_contacts", true);
         D.put("search_fav", true);
         D.put("search_recent", true);

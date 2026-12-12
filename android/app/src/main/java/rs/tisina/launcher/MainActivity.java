@@ -743,6 +743,8 @@ public class MainActivity extends Activity implements Pager.Listener {
     }
 
     private void showWeather() {
+        if (leftSide instanceof SearchPanel) ((SearchPanel) leftSide).showWeather();
+        if (rightSide instanceof SearchPanel) ((SearchPanel) rightSide).showWeather();
         if (weather == null) return;
         String s = Weather.line(this);
         weather.setText(s);

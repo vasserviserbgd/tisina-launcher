@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.GridLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -35,6 +36,9 @@ final class SearchPanel implements MainActivity.Side {
     private final LinearLayout root, results;
     private final EditText input;
     private final ScrollView sv;
+    /** Vreme po satima (iznad rezultata). */
+    private final LinearLayout wxBox, wxRow;
+    private final TextView wxNow;
     private final int tc, ac;
     /** Polje za pretragu na dnu ekrana (bliže palcu). */
     private final boolean bottom;
@@ -86,7 +90,30 @@ final class SearchPanel implements MainActivity.Side {
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         results = new LinearLayout(a);
         results.setOrientation(LinearLayout.VERTICAL);
+        wxBox = new LinearLayout(a);
+        wxBox.setOrientation(LinearLayout.VERTICAL);
+        wxBox.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(6));
+        wxBox.setBackground(Ui.ripple(null, a.dp(16)));
+        wxBox.setOnClickListener(v -> {
+            Ui.haptic(v);
+            a.openWeather(v);
+        });
+        wxNow = Ui.text(a, "", 15, Ui.alpha(tc, 0.85f));
+        wxNow.setSingleLine();
+        wxNow.setEllipsize(TextUtils.TruncateAt.END);
+        wxNow.setPadding(a.dp(6), 0, a.dp(6), a.dp(10));
+        wxBox.addView(wxNow);
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        wxRow = new LinearLayout(a);
+        wxRow.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(wxRow);
+        wxBox.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        wxBox.setVisibility(View.GONE);
+
         if (bottom) {
+            root.addView(wxBox, new LinearLayout.LayoutParams(-1, -2));
             // sadržaj se slaže odozdo, odmah iznad polja za pretragu
             sv.setFillViewport(true);
             results.setGravity(Gravity.BOTTOM);
@@ -97,6 +124,9 @@ final class SearchPanel implements MainActivity.Side {
             root.addView(input, new LinearLayout.LayoutParams(-1, -2));
         } else {
             root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
+            wp.topMargin = a.dp(10);
+            root.addView(wxBox, wp);
             sv.addView(results, new ScrollView.LayoutParams(-1, -2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
             lp.topMargin = a.dp(6);
@@ -135,6 +165,7 @@ final class SearchPanel implements MainActivity.Side {
     @Override
     public void onShown() {
         render();
+        if (Prefs.b(a, "search_weather")) a.refreshWeather(false);
         if (Prefs.b(a, "search_kb")) Ui.showKb(input);
     }
 
@@ -148,10 +179,45 @@ final class SearchPanel implements MainActivity.Side {
     public void tick() {
     }
 
+    /** Iscrta vreme po satima; skriveno dok se kuca. */
+    void showWeather() {
+        boolean on = Prefs.b(a, "search_weather") && Prefs.b(a, "weather_on")
+                && input.getText().toString().trim().isEmpty();
+        List<Weather.Hour> hs = on ? Weather.hours(a, 24) : new ArrayList<>();
+        if (hs.isEmpty()) {
+            wxBox.setVisibility(View.GONE);
+            return;
+        }
+        wxBox.setVisibility(View.VISIBLE);
+        wxNow.setText(Weather.line(a));
+        wxRow.removeAllViews();
+        for (Weather.Hour h : hs) {
+            LinearLayout col = new LinearLayout(a);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(a.dp(4), 0, a.dp(4), 0);
+            TextView tm = Ui.text(a, h.time, 12, Ui.alpha(tc, h.time.equals("Sad") ? 0.95f : 0.55f));
+            tm.setGravity(Gravity.CENTER);
+            col.addView(tm, new LinearLayout.LayoutParams(a.dp(48), -2));
+            TextView ic = Ui.text(a, h.icon, 20, tc);
+            ic.setGravity(Gravity.CENTER);
+            ic.setPadding(0, a.dp(4), 0, a.dp(2));
+            col.addView(ic, new LinearLayout.LayoutParams(-1, -2));
+            TextView tp = Ui.text(a, h.temp + "°", 16, tc);
+            tp.setGravity(Gravity.CENTER);
+            col.addView(tp, new LinearLayout.LayoutParams(-1, -2));
+            TextView rn = Ui.text(a, h.rain >= 20 ? h.rain + "%" : " ", 11, ac);
+            rn.setGravity(Gravity.CENTER);
+            col.addView(rn, new LinearLayout.LayoutParams(-1, -2));
+            wxRow.addView(col);
+        }
+    }
+
     private void render() {
         results.removeAllViews();
         first = null;
         final String q = input.getText().toString().trim();
+        showWeather();
         if (q.isEmpty()) {
             autoDone = "";
             boolean any = false;

@@ -38,7 +38,7 @@ final class Weather {
     private Weather() {}
 
     private static String key(Context c) {
-        return Prefs.s(c, "weather_city").trim().toLowerCase(Locale.ROOT) + "|" + Prefs.s(c, "weather_unit");
+        return Prefs.s(c, "weather_city").trim().toLowerCase(Locale.ROOT) + "|" + Prefs.s(c, "weather_unit") + "|h";
     }
 
     static void refresh(Context ctx, boolean force, Done done) {
@@ -100,6 +100,7 @@ final class Weather {
         lon = Math.round(lon * 100) / 100.0;
         String u = String.format(Locale.US,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code,is_day"
+                        + "&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
                         + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6%s",
                 lat, lon, "f".equals(Prefs.s(c, "weather_unit")) ? "&temperature_unit=fahrenheit" : "");
         JSONObject w = get(u);
@@ -252,6 +253,46 @@ final class Weather {
             }
             int cd = code.optInt(n);
             out.add(label + "   " + icon(cd, true) + "  " + desc(cd) + "   " + Math.round(mx.optDouble(n)) + "° / " + Math.round(mn.optDouble(n)) + "°");
+        }
+        return out;
+    }
+
+    /** Jedan sat prognoze. */
+    static final class Hour {
+        final String time, icon;
+        final long temp;
+        final int rain;
+
+        Hour(String time, String icon, long temp, int rain) {
+            this.time = time;
+            this.icon = icon;
+            this.temp = temp;
+            this.rain = rain;
+        }
+    }
+
+    /** Prognoza po satima od tekućeg sata (prvi je „Sad“). */
+    static List<Hour> hours(Context c, int max) {
+        ArrayList<Hour> out = new ArrayList<>();
+        JSONObject w = json(c);
+        if (w == null) return out;
+        JSONObject h = w.optJSONObject("hourly");
+        if (h == null) return out;
+        JSONArray t = h.optJSONArray("time"), tmp = h.optJSONArray("temperature_2m"),
+                code = h.optJSONArray("weather_code"), day = h.optJSONArray("is_day"),
+                rain = h.optJSONArray("precipitation_probability");
+        if (t == null || tmp == null || code == null) return out;
+        // tekući sat u vremenskoj zoni mesta prognoze
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:00", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        String now = f.format(new Date(System.currentTimeMillis() + w.optLong("utc_offset_seconds") * 1000L));
+        for (int n = 0; n < t.length() && out.size() < max; n++) {
+            String ts = t.optString(n);
+            if (ts.compareTo(now) < 0) continue;
+            String label = out.isEmpty() ? "Sad" : ts.length() >= 13 ? ts.substring(11, 13) + "h" : ts;
+            boolean d = day == null || day.optInt(n, 1) == 1;
+            int r = rain == null ? 0 : rain.optInt(n, 0);
+            out.add(new Hour(label, icon(code.optInt(n), d), Math.round(tmp.optDouble(n)), r));
         }
         return out;
     }
