@@ -120,6 +120,7 @@ public class SettingsActivity extends Activity {
             {"shortcuts", "Prečice", ""},
             {"gestures", "Pokreti", "Prevlačenje i dupli dodir"},
             {"day", "Pregled dana", "Sekcije, fokus i poruke"},
+            {"convos", "Razgovori", "SMS, Viber, WhatsApp, Messenger na jednom mestu"},
             {"drawer", "Aplikacije i pretraga", "Lista aplikacija, kontakti, skrivene"},
             {"perms", "Dozvole", ""},
             {"other", "Ostalo", "Ažuriranje, rezervna kopija, vraćanje"},
@@ -141,6 +142,7 @@ public class SettingsActivity extends Activity {
                 case "shortcuts": shortcutsSection(); break;
                 case "gestures": gesturesSection(); break;
                 case "day": daySection(); break;
+                case "convos": convosSection(); break;
                 case "drawer": drawerSection(); break;
                 case "perms": permissionsSection(); break;
                 default: otherSection(); break;
@@ -596,6 +598,17 @@ public class SettingsActivity extends Activity {
 
     // ---------------- Pregled dana ----------------
 
+    private void convosSection() {
+        section(null);
+        row("Kako se otvara", "Pregled dana → „Razgovori ›“ kod poruka, ili izaberi „Razgovori“ za neki pokret (Pokreti)", null, null);
+        sw("Čuvaj poruke iz obaveštenja", "Viber, WhatsApp, Messenger… — samo na telefonu, za panel Razgovori", "conv_store");
+        slider("Koliko dana čuvati", "conv_days", 7, 180, "");
+        row("Obriši sačuvane poruke", null, null, v -> {
+            Convos.forgetAll(this);
+            Toast.makeText(this, "Obrisano", Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void daySection() {
         section(null);
         String name = Prefs.s(this, "day_name");
@@ -625,13 +638,6 @@ public class SettingsActivity extends Activity {
                             v -> Apps.start(this, new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
             }
         }
-        section("Razgovori");
-        sw("Čuvaj poruke iz obaveštenja", "Viber, WhatsApp, Messenger… — samo na telefonu, za panel Razgovori", "conv_store");
-        slider("Koliko dana čuvati", "conv_days", 7, 180, "");
-        row("Obriši sačuvane poruke", null, null, v -> {
-            Convos.forgetAll(this);
-            Toast.makeText(this, "Obrisano", Toast.LENGTH_SHORT).show();
-        });
         if (!Prefs.b(this, "day_msgs")) return;
         section("Poruke");
         Set<String> ma = Prefs.set(this, "msg_apps");

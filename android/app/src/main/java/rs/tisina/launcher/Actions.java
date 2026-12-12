@@ -16,7 +16,7 @@ import android.widget.Toast;
 final class Actions {
     static final String[] SIDE_IDS = {"none", "day", "searchmsg", "search", "messages", "drawer", "notifications",
             "quick", "dialer", "camera", "assistant", "flashlight", "lock", "settings", "app"};
-    static final String[] VERT_IDS = {"none", "drawer", "search", "notifications", "quick", "dialer", "camera",
+    static final String[] VERT_IDS = {"none", "drawer", "search", "convos", "notifications", "quick", "dialer", "camera",
             "assistant", "flashlight", "lock", "settings", "app"};
 
     private Actions() {}
@@ -28,6 +28,7 @@ final class Actions {
             case "searchmsg": return "Pretraga i omiljeni kontakti";
             case "search": return "Pretraga";
             case "messages": return "Razgovori";
+            case "convos": return "Razgovori";
             case "drawer": return "Sve aplikacije";
             case "notifications": return "Obaveštenja";
             case "quick": return "Brza podešavanja";
@@ -57,6 +58,7 @@ final class Actions {
         switch (id) {
             case "drawer": a.openDrawer(false); break;
             case "search": a.openDrawer(true); break;
+            case "convos": a.openConversations(); break;
             case "notifications": expand(a, "expandNotificationsPanel"); break;
             case "quick": expand(a, "expandSettingsPanel"); break;
             case "dialer":

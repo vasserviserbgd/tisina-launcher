@@ -59,6 +59,9 @@ public class MainActivity extends Activity implements Pager.Listener {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private FrameLayout root;
     private BgView bg;
+    /** Razgovori preko celog ekrana (iz Pregleda dana ili pokretom). */
+    private MessagesPanel convo;
+    private FrameLayout convoWrap;
     private View scrim;
     private Pager pager;
     private AppDrawer drawer;
@@ -233,6 +236,10 @@ public class MainActivity extends Activity implements Pager.Listener {
         super.onNewIntent(intent);
         if (!Intent.ACTION_MAIN.equals(intent.getAction())) return;
         Ui.hideKb(this);
+        if (convoWrap != null && convoWrap.getParent() != null) {
+            closeConversations();
+            return;
+        }
         if (drawer.isOpen()) {
             if (resumed) drawer.close();
             else drawer.closeNow();
@@ -244,7 +251,9 @@ public class MainActivity extends Activity implements Pager.Listener {
 
     @Override
     public void onBackPressed() {
-        if (drawer.isOpen()) drawer.close();
+        if (convoWrap != null && convoWrap.getParent() != null) {
+            if (!convo.back()) closeConversations();
+        } else if (drawer.isOpen()) drawer.close();
         else if (pager.page() != 1) pager.animateTo(1);
     }
 
@@ -283,6 +292,9 @@ public class MainActivity extends Activity implements Pager.Listener {
     // ======================================================================
 
     private void build() {
+        closeConversations();
+        convo = null;
+        convoWrap = null;
         builtVer = Prefs.ver(this);
         Window w = getWindow();
         if (Prefs.b(this, "status_bar")) w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -339,6 +351,29 @@ public class MainActivity extends Activity implements Pager.Listener {
         if (leftSide != null) leftSide.insets(top, bottom);
         if (rightSide != null) rightSide.insets(top, bottom);
         drawer.insets(top, bottom);
+        if (convo != null) convo.insets(top, bottom);
+    }
+
+    void openConversations() {
+        if (convoWrap == null) {
+            convo = new MessagesPanel(this);
+            convoWrap = new FrameLayout(this);
+            convoWrap.setBackgroundColor(0xFF000000);
+            convoWrap.setClickable(true);
+            convoWrap.addView(convo.view(), new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (convoWrap.getParent() == null) root.addView(convoWrap, new FrameLayout.LayoutParams(-1, -1));
+        convo.insets(insetTop, insetBottom);
+        convo.onShown();
+        convoWrap.setAlpha(0f);
+        convoWrap.animate().alpha(1f).setDuration(160).start();
+    }
+
+    private void closeConversations() {
+        if (convoWrap == null || convoWrap.getParent() == null) return;
+        convo.onHidden();
+        Ui.hideKb(this);
+        root.removeView(convoWrap);
     }
 
     private View buildHome() {
@@ -798,6 +833,7 @@ public class MainActivity extends Activity implements Pager.Listener {
         updateDots();
         if (leftSide != null) leftSide.onNotifs();
         if (rightSide != null) rightSide.onNotifs();
+        if (convo != null && convoWrap.getParent() != null) convo.onNotifs();
     }
 
     // ======================================================================

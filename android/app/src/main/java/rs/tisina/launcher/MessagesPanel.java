@@ -228,6 +228,13 @@ final class MessagesPanel implements MainActivity.Side {
     public void tick() {
     }
 
+    /** Nazad: iz razgovora u listu. Vraća false ako je već na listi. */
+    boolean back() {
+        if (curKey == null) return false;
+        closeThread();
+        return true;
+    }
+
     private void update() {
         if (curKey != null) renderThread(false);
         else renderList();

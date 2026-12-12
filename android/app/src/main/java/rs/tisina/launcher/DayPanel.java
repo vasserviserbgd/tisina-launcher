@@ -191,7 +191,7 @@ final class DayPanel implements MainActivity.Side {
                 col.addView(remBox);
                 break;
             case "msgs":
-                col.addView(Rows.header(a, "Poruke", null, null));
+                col.addView(Rows.header(a, "Poruke", "Razgovori ›", v -> a.openConversations()));
                 msgBox = vbox();
                 col.addView(msgBox);
                 break;
