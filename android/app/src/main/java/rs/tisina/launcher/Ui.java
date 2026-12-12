@@ -36,12 +36,64 @@ final class Ui {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
+    // ---------------- Teme ----------------
+    static final String[] THEME_IDS = {"custom", "colorful", "time", "weather", "neon", "sunset", "ocean", "forest", "candy", "mono"};
+    static final String[] THEME_NAMES = {"Moje boje", "Šareno (svaka prečica druge boje)", "Prati doba dana", "Prati vreme napolju",
+            "Neon", "Zalazak", "Okean", "Šuma", "Bombona", "Monohrom"};
+
+    /** {tekst, akcenat} za temu. */
+    private static int[] theme(Context c) {
+        String t = Prefs.s(c, "theme");
+        switch (t) {
+            case "neon": return new int[]{0xFFE9FBFF, 0xFFFF3DCB};
+            case "sunset": return new int[]{0xFFFFE6D3, 0xFFFF7A59};
+            case "ocean": return new int[]{0xFFDDF3FF, 0xFF38B6FF};
+            case "forest": return new int[]{0xFFE6F2E1, 0xFF7BC67B};
+            case "candy": return new int[]{0xFFFFE9F4, 0xFFB98CFF};
+            case "mono": return new int[]{0xFFEDEDED, 0xFF9A9A9A};
+            case "time": {
+                int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+                if (h >= 5 && h < 10) return new int[]{0xFFFFF3DD, 0xFFFFB547};   // jutro
+                if (h >= 10 && h < 17) return new int[]{0xFFFFFFFF, 0xFF4FC3F7};  // dan
+                if (h >= 17 && h < 21) return new int[]{0xFFFFE6DC, 0xFFFF7E67};  // veče
+                return new int[]{0xFFE3E1F7, 0xFF9D8CFF};                         // noć
+            }
+            case "weather": {
+                int code = Weather.scene(c).code;
+                if (code >= 95) return new int[]{0xFFEDE7FF, 0xFFB388FF};
+                if ((code >= 71 && code <= 77) || code == 85 || code == 86) return new int[]{0xFFF2F8FF, 0xFFA8D8FF};
+                if (code >= 51) return new int[]{0xFFE1EEF8, 0xFF5AA9E6};
+                if (code == 45 || code == 48) return new int[]{0xFFE8E8E8, 0xFFA7B4C2};
+                if (code == 3) return new int[]{0xFFEEF1F4, 0xFF8FA8BF};
+                return new int[]{0xFFFFF6E5, 0xFFFFC145};
+            }
+            default: return null;
+        }
+    }
+
+    /** Menja se kad tema „pređe“ u drugo doba dana ili vreme — tada se ekran ponovo iscrta. */
+    static String themeKey(Context c) {
+        int[] t = theme(c);
+        return Prefs.s(c, "theme") + (t == null ? "" : Integer.toHexString(t[1]));
+    }
+
+    private static final int[] RAINBOW = {0xFFFF6B6B, 0xFFFFB347, 0xFFFFE066, 0xFF7BE495, 0xFF4FD1C5, 0xFF5AA9E6, 0xFF9D8CFF, 0xFFFF8AD8,
+            0xFFFF9F6B, 0xFF6BE3FF};
+
+    /** Boja i-te prečice: u šarenoj temi svaka druge boje. */
+    static int shortcutColor(Context c, int i) {
+        if ("colorful".equals(Prefs.s(c, "theme"))) return RAINBOW[i % RAINBOW.length];
+        return textColor(c);
+    }
+
     static int accent(Context c) {
-        return Prefs.i(c, "accent");
+        int[] t = theme(c);
+        return t != null ? t[1] : Prefs.i(c, "accent");
     }
 
     static int textColor(Context c) {
-        return Prefs.i(c, "text_color");
+        int[] t = theme(c);
+        return t != null ? t[0] : Prefs.i(c, "text_color");
     }
 
     static int alpha(int color, float a) {

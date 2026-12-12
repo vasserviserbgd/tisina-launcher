@@ -35,6 +35,8 @@ final class Prefs {
         D.put("bg_dim", 35);
         D.put("accent", 0xFF4FD1C5);
         D.put("text_color", 0xFFFFFFFF);
+        D.put("theme", "custom");
+        D.put("bg_anim", "on");
         D.put("font", "light");
         D.put("layout", "split");
         D.put("align", "left");

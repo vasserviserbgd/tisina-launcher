@@ -22,9 +22,9 @@ import java.io.InputStream;
 
 /** Minimalističke pozadine, iscrtane u kodu (bez slika u aplikaciji). */
 final class BgView extends View {
-    static final String[] IDS = {"black", "system", "graphite", "midnight", "fog", "dusk", "aurora", "horizon", "moon", "hills",
+    static final String[] IDS = {"black", "weather", "stars", "drift", "aurora_live", "system", "graphite", "midnight", "fog", "dusk", "aurora", "horizon", "moon", "hills",
             "waves", "rings", "lines", "grid", "diagonal", "dots", "grain", "arc", "solid", "image"};
-    static final String[] NAMES = {"Crna", "Sistemska", "Grafit", "Ponoć", "Magla", "Sumrak", "Aurora", "Horizont", "Mesec", "Planine",
+    static final String[] NAMES = {"Crna", "Vreme uživo", "Zvezde", "Lebdenje", "Živa aurora", "Sistemska", "Grafit", "Ponoć", "Magla", "Sumrak", "Aurora", "Horizont", "Mesec", "Planine",
             "Talasi", "Krugovi", "Linije", "Mreža", "Dijagonale", "Tačke", "Zrno", "Luk", "Boja", "Slika"};
 
     private static Bitmap noise;
@@ -36,6 +36,13 @@ final class BgView extends View {
     private String imageUri = "";
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float blur = -1;
+    private boolean running = true;
+
+    /** Animacija radi samo dok je početni ekran vidljiv (štedi bateriju). */
+    void setRunning(boolean r) {
+        running = r;
+        if (r) invalidate();
+    }
 
     BgView(Context c, String forcedStyle) {
         super(c);
@@ -125,6 +132,14 @@ final class BgView extends View {
         float d = getResources().getDisplayMetrics().density;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
+        if (LiveBg.is(style)) {
+            String mode = Prefs.s(getContext(), "bg_anim");
+            boolean anim = forced == null && !"off".equals(mode);
+            float t = anim ? android.os.SystemClock.uptimeMillis() / 1000f * ("slow".equals(mode) ? 0.5f : 1f) : 12.3f;
+            LiveBg.draw(getContext(), cv, w, h, style, t, accent);
+            if (anim && running) postInvalidateDelayed("slow".equals(mode) ? 66 : 40);
+            return;
+        }
         switch (style) {
             case "system":
                 cv.drawColor(Ui.alpha(Color.BLACK, dim / 100f));

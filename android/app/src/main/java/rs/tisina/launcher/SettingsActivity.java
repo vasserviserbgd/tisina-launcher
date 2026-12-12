@@ -229,11 +229,20 @@ public class SettingsActivity extends Activity {
         section("Pozadina");
         backgroundPicker();
         String bgs = Prefs.s(this, "bg");
+        if (LiveBg.is(bgs))
+            choice("Animacija pozadine", "bg_anim", new String[]{"on", "slow", "off"},
+                    new String[]{"Uključena", "Usporena (manje baterije)", "Isključena (miruje)"});
+        if ("weather".equals(bgs))
+            row("Vreme uživo", "Sunce, oblaci, kiša, sneg, magla, mesec i zvezde prema prognozi i dobu dana; raspored se menja svakog sata. Potrebna je uključena prognoza.", null, null);
         if ("image".equals(bgs) || "system".equals(bgs))
             slider("Zatamnjenje pozadine", "bg_dim", 0, 85, "%");
         section("Boje i slova");
-        colors("Boja akcenta", "accent", Ui.ACCENTS);
-        colors("Boja teksta", "text_color", Ui.TEXT_COLORS);
+        choice("Tema", "theme", Ui.THEME_IDS, Ui.THEME_NAMES);
+        String th = Prefs.s(this, "theme");
+        if ("custom".equals(th) || "colorful".equals(th)) {
+            colors("Boja akcenta", "accent", Ui.ACCENTS);
+            colors("Boja teksta", "text_color", Ui.TEXT_COLORS);
+        }
         choice("Font", "font", Ui.FONT_IDS, Ui.FONT_NAMES);
         section("Raspored");
         choice("Raspored", "layout", new String[]{"split", "top", "center", "bottom"},

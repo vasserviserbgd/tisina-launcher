@@ -198,6 +198,7 @@ public class MainActivity extends Activity implements Pager.Listener {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (bg != null) bg.setRunning(true);
         if (Prefs.ver(this) != builtVer) build();
         else {
             if (leftSide != null && pager.page() == 0) leftSide.refresh();
@@ -224,6 +225,7 @@ public class MainActivity extends Activity implements Pager.Listener {
     @Override
     protected void onPause() {
         resumed = false;
+        if (bg != null) bg.setRunning(false);
         ui.removeCallbacks(tick);
         try {
             unregisterReceiver(infoRx);
@@ -620,7 +622,7 @@ public class MainActivity extends Activity implements Pager.Listener {
             t.setText(upper ? label.toUpperCase(Ui.LOCALE) : label);
             if (upper) t.setLetterSpacing(0.08f);
             t.setTextSize(size);
-            t.setTextColor(tc);
+            t.setTextColor(Ui.shortcutColor(this, shown));
             t.setTypeface(tf);
             t.setSingleLine();
             t.setEllipsize(TextUtils.TruncateAt.END);
@@ -671,7 +673,17 @@ public class MainActivity extends Activity implements Pager.Listener {
         return box;
     }
 
+    private String themeKey = "";
+
     private void updateClock() {
+        // teme „doba dana“ i „vreme napolju“ menjaju boje — tada iscrtaj ponovo
+        String tk = Ui.themeKey(this);
+        if (!themeKey.isEmpty() && !tk.equals(themeKey) && resumed) {
+            themeKey = tk;
+            build();
+            return;
+        }
+        themeKey = tk;
         Date now = new Date();
         if (homeView != null) {
             boolean d = false;
@@ -850,6 +862,7 @@ public class MainActivity extends Activity implements Pager.Listener {
     }
 
     private void showWeather() {
+        if (bg != null) bg.invalidate();
         if (leftSide instanceof SearchPanel) ((SearchPanel) leftSide).showWeather();
         if (rightSide instanceof SearchPanel) ((SearchPanel) rightSide).showWeather();
         if (weather == null) return;

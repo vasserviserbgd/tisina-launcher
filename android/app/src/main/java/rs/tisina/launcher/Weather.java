@@ -38,7 +38,7 @@ final class Weather {
     private Weather() {}
 
     private static String key(Context c) {
-        return Prefs.s(c, "weather_city").trim().toLowerCase(Locale.ROOT) + "|" + Prefs.s(c, "weather_unit") + "|h";
+        return Prefs.s(c, "weather_city").trim().toLowerCase(Locale.ROOT) + "|" + Prefs.s(c, "weather_unit") + "|h2";
     }
 
     static void refresh(Context ctx, boolean force, Done done) {
@@ -101,7 +101,7 @@ final class Weather {
         String u = String.format(Locale.US,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code,is_day"
                         + "&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
-                        + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6%s",
+                        + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=6%s",
                 lat, lon, "f".equals(Prefs.s(c, "weather_unit")) ? "&temperature_unit=fahrenheit" : "");
         JSONObject w = get(u);
         Prefs.data(c, "w_json", w.toString());
@@ -255,6 +255,43 @@ final class Weather {
             out.add(label + "   " + icon(cd, true) + "  " + desc(cd) + "   " + Math.round(mx.optDouble(n)) + "° / " + Math.round(mn.optDouble(n)) + "°");
         }
         return out;
+    }
+
+    /** Za živu pozadinu: trenutno vreme i dan. */
+    static final class Scene {
+        int code = 0;
+        boolean known;
+        /** minuti od ponoći: sada, izlazak, zalazak (mesno vreme prognoze) */
+        int now, rise = 7 * 60, set = 17 * 60;
+    }
+
+    static Scene scene(Context c) {
+        Scene sc = new Scene();
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        sc.now = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+        JSONObject w = json(c);
+        if (w == null) return sc;
+        JSONObject cur = w.optJSONObject("current");
+        if (cur != null) {
+            sc.code = cur.optInt("weather_code");
+            sc.known = true;
+        }
+        JSONObject d = w.optJSONObject("daily");
+        if (d != null) {
+            sc.rise = minutes(d.optJSONArray("sunrise"), sc.rise);
+            sc.set = minutes(d.optJSONArray("sunset"), sc.set);
+        }
+        return sc;
+    }
+
+    private static int minutes(JSONArray a, int def) {
+        if (a == null || a.length() == 0) return def;
+        String s = a.optString(0);
+        try {
+            return Integer.parseInt(s.substring(11, 13)) * 60 + Integer.parseInt(s.substring(14, 16));
+        } catch (Exception e) {
+            return def;
+        }
     }
 
     /** Jedan sat prognoze. */
