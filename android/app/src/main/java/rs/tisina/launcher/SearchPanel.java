@@ -36,6 +36,8 @@ final class SearchPanel implements MainActivity.Side {
     private final EditText input;
     private final ScrollView sv;
     private final int tc, ac;
+    /** Polje za pretragu na dnu ekrana (bliže palcu). */
+    private final boolean bottom;
     private Runnable first;
     /** Da se jedini rezultat ne otvara ponovo dok se upit ne promeni. */
     private String autoDone = "";
@@ -45,6 +47,7 @@ final class SearchPanel implements MainActivity.Side {
         withMessages = messages;
         tc = Ui.textColor(a);
         ac = Ui.accent(a);
+        bottom = !"top".equals(Prefs.s(a, "search_pos"));
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -77,18 +80,28 @@ final class SearchPanel implements MainActivity.Side {
             else web(input.getText().toString());
             return true;
         });
-        root.addView(input, new LinearLayout.LayoutParams(-1, -2));
-
         sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
         sv.setClipToPadding(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         results = new LinearLayout(a);
         results.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(results, new ScrollView.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lp.topMargin = a.dp(6);
-        root.addView(sv, lp);
+        if (bottom) {
+            // sadržaj se slaže odozdo, odmah iznad polja za pretragu
+            sv.setFillViewport(true);
+            results.setGravity(Gravity.BOTTOM);
+            sv.addView(results, new ScrollView.LayoutParams(-1, -1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            lp.bottomMargin = a.dp(8);
+            root.addView(sv, lp);
+            root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+            sv.addView(results, new ScrollView.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            lp.topMargin = a.dp(6);
+            root.addView(sv, lp);
+        }
         render();
     }
 
@@ -98,9 +111,15 @@ final class SearchPanel implements MainActivity.Side {
     }
 
     @Override
-    public void insets(int top, int bottom) {
-        root.setPadding(a.dp(18), top + a.dp(18), a.dp(18), 0);
-        sv.setPadding(0, 0, 0, bottom + a.dp(24));
+    public void insets(int top, int bot) {
+        if (bottom) {
+            // donji uvlak uključuje i tastaturu, pa se polje podiže iznad nje
+            root.setPadding(a.dp(18), top + a.dp(18), a.dp(18), bot + a.dp(16));
+            sv.setPadding(0, 0, 0, 0);
+        } else {
+            root.setPadding(a.dp(18), top + a.dp(18), a.dp(18), 0);
+            sv.setPadding(0, 0, 0, bot + a.dp(24));
+        }
     }
 
     @Override

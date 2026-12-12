@@ -673,6 +673,7 @@ public class SettingsActivity extends Activity {
         row("Skrivene aplikacije", hidden.isEmpty() ? "Nema — dugi dodir u listi → Sakrij" : hidden.size() + " skriveno (vide se samo u pretrazi)",
                 chevron(), v -> pickHidden());
         section("Pretraga");
+        choice("Polje za pretragu", "search_pos", new String[]{"bottom", "top"}, new String[]{"Dole (bliže palcu)", "Gore"});
         sw("Tastatura u panelu pretrage", "Kad prevučeš do pretrage", "search_kb");
         sw("Pretraga kontakata", null, "search_contacts");
         sw("Omiljeni kontakti u panelu pretrage", "Kontakti sa zvezdicom — dodir poziva, dugi dodir šalje SMS", "search_fav");
