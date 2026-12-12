@@ -52,7 +52,7 @@ final class DayPanel implements MainActivity.Side {
     private final MainActivity a;
     private final ScrollView scroll;
     private final LinearLayout col;
-    private TextView greet, dateLine, summary;
+    private TextView greet, tipLine, dateLine, summary;
     private LinearLayout calBox, focusBox, tasksBox, remBox, msgBox, notifBox;
     private TextView focusTime, timerTime;
     private LinearLayout timerBox;
@@ -94,6 +94,10 @@ final class DayPanel implements MainActivity.Side {
         greet.setTypeface(Ui.font(a));
         greet.setPadding(dp(4), 0, dp(4), 0);
         col.addView(greet);
+        tipLine = Ui.text(a, "", 15, Ui.alpha(ac, 0.95f));
+        tipLine.setPadding(dp(4), dp(2), dp(4), dp(2));
+        tipLine.setVisibility(View.GONE);
+        col.addView(tipLine);
         dateLine = Ui.text(a, "", 15, Ui.alpha(tc, 0.7f));
         dateLine.setPadding(dp(4), dp(2), dp(4), 0);
         col.addView(dateLine);
@@ -283,6 +287,9 @@ final class DayPanel implements MainActivity.Side {
         String g = h < 5 ? "Laku noć" : h < 12 ? "Dobro jutro" : h < 18 ? "Dobar dan" : h < 23 ? "Dobro veče" : "Laku noć";
         String name = Prefs.s(a, "day_name").trim();
         greet.setText(name.isEmpty() ? g : g + ", " + name);
+        String tip = Prefs.b(a, "weather_tips") ? Weather.tip(a) : "";
+        tipLine.setText(tip);
+        tipLine.setVisibility(tip.isEmpty() ? View.GONE : View.VISIBLE);
         dateLine.setText(Ui.cap(new SimpleDateFormat("EEEE, d. MMMM", Ui.LOCALE).format(now.getTime())) + "   ·   " + battery());
         refreshCal();
         refreshFocus();

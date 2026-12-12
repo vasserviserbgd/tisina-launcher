@@ -400,6 +400,7 @@ public class SettingsActivity extends Activity {
                     v -> requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 21));
         choice("Jedinice", "weather_unit", new String[]{"c", "f"}, new String[]{"Celzijus (°C)", "Farenhajt (°F)"});
         sw("Najviša i najniža temperatura", null, "weather_minmax");
+        sw("Saveti prema prognozi", "„Ponesi kišobran“, „moguća poledica“… ispod pozdrava, menjaju se svakog sata", "weather_tips");
         appRow("Dodir na prognozu otvara", "weather_app", "Prognoza za narednih 6 dana");
         String line = Weather.line(this);
         row("Osveži sada", line.isEmpty() ? null : line, chevron(), v -> {

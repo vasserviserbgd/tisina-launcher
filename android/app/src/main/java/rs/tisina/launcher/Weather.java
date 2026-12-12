@@ -294,6 +294,84 @@ final class Weather {
         }
     }
 
+    /** Kratki saveti prema prognozi („ponesi kišobran“…), smenjuju se svakog sata. */
+    static String tip(Context c) {
+        List<String> t = tips(c);
+        if (t.isEmpty()) return "";
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return t.get(h % t.size());
+    }
+
+    static List<String> tips(Context c) {
+        ArrayList<String> out = new ArrayList<>();
+        if (!Prefs.b(c, "weather_on")) return out;
+        JSONObject w = json(c);
+        if (w == null) return out;
+        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        List<Hour> next = hours(c, 14);
+        // šta nas čeka u narednih ~12 sati
+        int rainAt = -1, snowAt = -1, stormAt = -1, maxRain = 0;
+        JSONObject hj = w.optJSONObject("hourly");
+        JSONArray codes = hj == null ? null : hj.optJSONArray("weather_code");
+        JSONArray times = hj == null ? null : hj.optJSONArray("time");
+        if (codes != null && times != null && !next.isEmpty()) {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:00", Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            String now = f.format(new Date(System.currentTimeMillis() + w.optLong("utc_offset_seconds") * 1000L));
+            int k = 0;
+            for (int n = 0; n < times.length() && k < 14; n++) {
+                String ts = times.optString(n);
+                if (ts.compareTo(now) < 0) continue;
+                int cd = codes.optInt(n);
+                int hh = ts.length() >= 13 ? Integer.parseInt(ts.substring(11, 13)) : 0;
+                int pr = next.size() > k ? next.get(k).rain : 0;
+                if (cd >= 95 && stormAt < 0) stormAt = hh;
+                else if (((cd >= 71 && cd <= 77) || cd == 85 || cd == 86) && snowAt < 0) snowAt = hh;
+                else if (((cd >= 51 && cd <= 67) || (cd >= 80 && cd <= 82)) && rainAt < 0 && pr >= 35) rainAt = hh;
+                maxRain = Math.max(maxRain, pr);
+                k++;
+            }
+        }
+        JSONObject cur = w.optJSONObject("current");
+        int code = cur == null ? 0 : cur.optInt("weather_code");
+        long temp = cur == null ? 0 : Math.round(cur.optDouble("temperature_2m"));
+        JSONObject d = w.optJSONObject("daily");
+        long mx = Long.MIN_VALUE, mn = Long.MIN_VALUE;
+        if (d != null) {
+            JSONArray a = d.optJSONArray("temperature_2m_max"), b = d.optJSONArray("temperature_2m_min");
+            if (a != null && a.length() > 0) mx = Math.round(a.optDouble(0));
+            if (b != null && b.length() > 0) mn = Math.round(b.optDouble(0));
+        }
+        boolean now0 = true;
+        if (stormAt >= 0) out.add(stormAt == hr ? "Grmljavina je u blizini — bolje ostani unutra." : "Moguća grmljavina oko " + stormAt + "h.");
+        if (snowAt >= 0) {
+            out.add(snowAt == hr ? "Pada sneg — vozi i hodaj pažljivo." : "Očekuje se sneg oko " + snowAt + "h — pripremi zimsku opremu.");
+            out.add("Sneg i niske temperature — moguća poledica.");
+        }
+        if (rainAt >= 0) {
+            out.add(rainAt == hr ? "Pada kiša — ne zaboravi kišobran." : "Kiša se očekuje oko " + rainAt + "h — ponesi kišobran.");
+        } else if (maxRain >= 25 && snowAt < 0) out.add("Moguća je kiša (" + maxRain + "%) — kišobran neće škoditi.");
+        if (mn != Long.MIN_VALUE && mn <= 0 && hr < 11) out.add("Jutros je mraz (" + mn + "°) — pazi na poledicu.");
+        else if (temp <= 1 && (rainAt >= 0 || code >= 51)) out.add("Temperatura oko nule i padavine — moguća poledica.");
+        if (code == 45 || code == 48) out.add("Magla — vozi sporije i upali svetla.");
+        if (mx != Long.MIN_VALUE) {
+            if (mx >= 30) out.add("Biće vruće, do " + mx + "° — pij dosta vode.");
+            else if (mx <= 3) out.add("Hladan dan, najviše " + mx + "° — obuci se toplo.");
+        }
+        if (rainAt < 0 && snowAt < 0 && stormAt < 0 && maxRain < 25) {
+            if (code <= 1 && hr >= 7 && hr < 18) out.add("Vedro je i suvo — lep dan za šetnju.");
+            else if (code <= 1 && (hr >= 18 || hr < 5)) out.add("Vedra noć — pogledaj u zvezde.");
+            else if (code <= 3) out.add("Bez padavina danas — kišobran može da ostane kod kuće.");
+        }
+        if (hr >= 18 && d != null) {
+            JSONArray tc = d.optJSONArray("weather_code"), a = d.optJSONArray("temperature_2m_max"), b = d.optJSONArray("temperature_2m_min");
+            if (tc != null && a != null && b != null && tc.length() > 1)
+                out.add("Sutra: " + desc(tc.optInt(1)).toLowerCase(Ui.LOCALE) + ", " + Math.round(b.optDouble(1)) + "° do " + Math.round(a.optDouble(1)) + "°.");
+        }
+        if (out.isEmpty() && cur != null) out.add("Napolju je " + temp + "°, " + desc(code).toLowerCase(Ui.LOCALE) + ".");
+        return out;
+    }
+
     /** Jedan sat prognoze. */
     static final class Hour {
         final String time, icon;

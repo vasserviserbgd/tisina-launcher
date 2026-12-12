@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements Pager.Listener {
     private LinearLayout homeView;
     private TextView clock, date, weather, info, greet;
     private int greetSlot = -1;
+    private String greetTip = "";
     private final java.util.HashMap<View, String> dots = new java.util.HashMap<>();
     private int battery = -1;
     private boolean charging, nightDim, dimmed;
@@ -700,9 +701,12 @@ public class MainActivity extends Activity implements Pager.Listener {
         if (greet != null) {
             int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             int slot = hr < 5 ? 0 : hr < 10 ? 1 : hr < 12 ? 2 : hr < 17 ? 3 : hr < 19 ? 4 : hr < 22 ? 5 : 6;
-            if (slot != greetSlot) {
-                greetSlot = slot;
-                greet.setText(greeting(slot));
+            String tip = Prefs.b(this, "weather_tips") ? Weather.tip(this) : "";
+            int key = slot * 100 + hr;
+            if (key != greetSlot || !tip.equals(greetTip)) {
+                greetSlot = key;
+                greetTip = tip;
+                greet.setText(tip.isEmpty() ? greeting(slot) : greeting(slot) + "\n" + tip);
             }
         }
         if (clock != null && clockFmt != null) {

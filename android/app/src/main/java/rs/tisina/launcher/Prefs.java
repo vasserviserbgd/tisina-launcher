@@ -65,6 +65,7 @@ final class Prefs {
         D.put("weather_app", "");
         // Dodatno ispod sata
         D.put("greet_on", false);
+        D.put("weather_tips", true);
         D.put("info_alarm", false);
         D.put("info_battery", false);
         // Prečice
