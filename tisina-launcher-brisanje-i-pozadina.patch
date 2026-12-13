@@ -1,0 +1,411 @@
+From 5f7162a7be4c169ac43bf6e9b0500d12b2ce6114 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C5=BDeljko?=
+ <352503343+gembirdt-bit@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 10:28:44 +0000
+Subject: [PATCH] =?UTF-8?q?Razgovori:=20brisanje=20razgovora=20i=20poruka;?=
+ =?UTF-8?q?=20pozadina:=20zatamnjenje=20iza=20sata=20i=20zamu=C4=87enje?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../main/java/rs/tisina/launcher/BgView.java  |  8 ++-
+ .../main/java/rs/tisina/launcher/Convos.java  | 67 +++++++++++++++++++
+ .../java/rs/tisina/launcher/MainActivity.java | 42 +++++++++++-
+ .../rs/tisina/launcher/MessagesPanel.java     | 55 +++++++++++++--
+ .../main/java/rs/tisina/launcher/Prefs.java   |  4 ++
+ .../rs/tisina/launcher/SettingsActivity.java  |  4 ++
+ 6 files changed, 171 insertions(+), 9 deletions(-)
+
+diff --git a/android/app/src/main/java/rs/tisina/launcher/BgView.java b/android/app/src/main/java/rs/tisina/launcher/BgView.java
+index 5c19473..f895fae 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/BgView.java
++++ b/android/app/src/main/java/rs/tisina/launcher/BgView.java
+@@ -35,7 +35,7 @@ final class BgView extends View {
+     private Bitmap image;
+     private String imageUri = "";
+     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+-    private float blur = -1;
++    private float blur = -1, base, extra;
+     private boolean running = true;
+ 
+     /** Animacija radi samo dok je početni ekran vidljiv (štedi bateriju). */
+@@ -56,6 +56,7 @@ final class BgView extends View {
+         accent = Ui.accent(c);
+         solid = Prefs.i(c, "bg_color");
+         dim = Prefs.i(c, "bg_dim");
++        base = forced == null && Build.VERSION.SDK_INT >= 31 ? Prefs.i(c, "bg_blur") * getResources().getDisplayMetrics().density : 0;
+         if ("image".equals(style)) {
+             String u = Prefs.s(c, "bg_image");
+             if (!u.equals(imageUri) || image == null) {
+@@ -67,6 +68,7 @@ final class BgView extends View {
+             image = null;
+             imageUri = "";
+         }
++        setBlur(extra);
+         invalidate();
+     }
+ 
+@@ -102,9 +104,11 @@ final class BgView extends View {
+         }).start();
+     }
+ 
+-    /** Zamućenje pozadine iza panela (Android 12+). */
++    /** Zamućenje pozadine: stalno (podešavanje) i dodatno iza panela (Android 12+). */
+     void setBlur(float px) {
++        extra = px;
+         if (Build.VERSION.SDK_INT < 31) return;
++        px = Math.max(px, base);
+         float r = px < 1f ? 0f : Math.round(px);
+         if (r == blur) return;
+         blur = r;
+diff --git a/android/app/src/main/java/rs/tisina/launcher/Convos.java b/android/app/src/main/java/rs/tisina/launcher/Convos.java
+index e6217b5..62289f8 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/Convos.java
++++ b/android/app/src/main/java/rs/tisina/launcher/Convos.java
+@@ -15,11 +15,13 @@ import android.provider.ContactsContract;
+ import android.provider.Telephony;
+ import android.telephony.SmsManager;
+ 
++import org.json.JSONArray;
+ import org.json.JSONObject;
+ 
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.HashMap;
++import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ 
+@@ -183,6 +185,65 @@ final class Convos {
+         }
+     }
+ 
++    /** Id poruke za sakrivanje pojedinačne poruke. */
++    static String mid(Msg m) {
++        return m.pkg + "|" + m.time + "|" + (m.text == null ? 0 : m.text.hashCode());
++    }
++
++    private static JSONObject cleared(Context c) {
++        try {
++            String v = Prefs.s(c, "conv_cleared");
++            return new JSONObject(v.isEmpty() ? "{}" : v);
++        } catch (Exception e) {
++            return new JSONObject();
++        }
++    }
++
++    private static HashSet<String> hiddenMsgs(Context c) {
++        HashSet<String> out = new HashSet<>();
++        JSONArray a = Prefs.arr(c, "conv_hidden");
++        for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
++        return out;
++    }
++
++    /** Briše razgovor: poruke se više ne prikazuju, a novije poruke ga ponovo otvaraju. SMS ostaju u telefonu. */
++    static void clear(Context c, String person) {
++        forget(c, person);
++        JSONObject j = cleared(c);
++        try {
++            j.put(person, System.currentTimeMillis());
++        } catch (Exception ignored) {
++        }
++        Prefs.data(c, "conv_cleared", j.toString());
++    }
++
++    static void clearAll(Context c) {
++        forgetAll(c);
++        JSONObject j = cleared(c);
++        try {
++            j.put("*", System.currentTimeMillis());
++        } catch (Exception ignored) {
++        }
++        Prefs.data(c, "conv_cleared", j.toString());
++    }
++
++    /** Briše jednu poruku iz prikaza. */
++    static void hide(Context c, Msg m) {
++        JSONArray a = Prefs.arr(c, "conv_hidden");
++        a.put(mid(m));
++        if (a.length() > 1000) {
++            JSONArray n = new JSONArray();
++            for (int i = a.length() - 1000; i < a.length(); i++) n.put(a.opt(i));
++            a = n;
++        }
++        Prefs.data(c, "conv_hidden", a.toString());
++    }
++
++    private static boolean gone(JSONObject cl, HashSet<String> hid, String key, Msg m) {
++        long t = Math.max(cl.optLong("*", 0), cl.optLong(key, 0));
++        return m.time <= t || hid.contains(mid(m));
++    }
++
+     static void forgetAll(Context c) {
+         try {
+             w(c).delete("m", null, null);
+@@ -245,6 +306,8 @@ final class Convos {
+     private static void smsRows(Context c, String onlyKey, List<Object[]> out) {
+         if (!canSms(c)) return;
+         long since = System.currentTimeMillis() - 120L * 86400000L;
++        JSONObject cl = cleared(c);
++        HashSet<String> hid = hiddenMsgs(c);
+         try (Cursor cu = c.getContentResolver().query(Uri.parse("content://sms"),
+                 new String[]{"address", "body", "date", "type", "read"}, "date>?", new String[]{String.valueOf(since)}, "date DESC LIMIT 3000")) {
+             while (cu != null && cu.moveToNext()) {
+@@ -260,6 +323,7 @@ final class Convos {
+                 m.text = cu.getString(1) == null ? "" : cu.getString(1);
+                 m.time = cu.getLong(2);
+                 m.out = type == 2;
++                if (gone(cl, hid, k, m)) continue;
+                 out.add(new Object[]{k, nm != null ? nm : addr, addr, m, cu.getInt(4) == 0});
+             }
+         } catch (Exception ignored) {
+@@ -268,6 +332,8 @@ final class Convos {
+ 
+     private static void appRows(Context c, String onlyKey, List<Object[]> out) {
+         boolean skipSmsApps = canSms(c);
++        JSONObject cl = cleared(c);
++        HashSet<String> hid = hiddenMsgs(c);
+         try (Cursor cu = onlyKey == null
+                 ? w(c).rawQuery("SELECT person,name,pkg,text,time,out FROM m ORDER BY time DESC LIMIT 4000", null)
+                 : w(c).rawQuery("SELECT person,name,pkg,text,time,out FROM m WHERE person=? ORDER BY time DESC LIMIT 500", new String[]{onlyKey})) {
+@@ -279,6 +345,7 @@ final class Convos {
+                 m.text = cu.getString(3);
+                 m.time = cu.getLong(4);
+                 m.out = cu.getInt(5) == 1;
++                if (gone(cl, hid, cu.getString(0), m)) continue;
+                 out.add(new Object[]{cu.getString(0), cu.getString(1), null, m, false});
+             }
+         } catch (Exception ignored) {
+diff --git a/android/app/src/main/java/rs/tisina/launcher/MainActivity.java b/android/app/src/main/java/rs/tisina/launcher/MainActivity.java
+index 29ba2e7..586dff3 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/MainActivity.java
++++ b/android/app/src/main/java/rs/tisina/launcher/MainActivity.java
+@@ -7,6 +7,7 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.graphics.Color;
++import android.graphics.drawable.GradientDrawable;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.net.Uri;
+@@ -63,7 +64,8 @@ public class MainActivity extends Activity implements Pager.Listener {
+     /** Razgovori preko celog ekrana (iz Pregleda dana ili pokretom). */
+     private MessagesPanel convo;
+     private FrameLayout convoWrap;
+-    private View scrim;
++    private View scrim, shade;
++    private View headerRef;
+     private Pager pager;
+     private AppDrawer drawer;
+     private LinearLayout homeView;
+@@ -156,6 +158,9 @@ public class MainActivity extends Activity implements Pager.Listener {
+         root = new FrameLayout(this);
+         bg = new BgView(this, null);
+         root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
++        shade = new View(this);
++        shade.setVisibility(View.GONE);
++        root.addView(shade, new FrameLayout.LayoutParams(-1, 0));
+         scrim = new View(this);
+         scrim.setBackgroundColor(Color.BLACK);
+         scrim.setAlpha(0f);
+@@ -367,6 +372,7 @@ public class MainActivity extends Activity implements Pager.Listener {
+                 leftSide == null && !"none".equals(gl), rightSide == null && !"none".equals(gr));
+         drawer.reload();
+         applyInsets();
++        placeShade();
+         lastDateKey = "";
+         updateClock();
+         showWeather();
+@@ -430,6 +436,8 @@ public class MainActivity extends Activity implements Pager.Listener {
+         LinearLayout header = new LinearLayout(this);
+         header.setOrientation(LinearLayout.VERTICAL);
+         header.setGravity(g);
++        headerRef = header;
++        header.addOnLayoutChangeListener((v, x1, x2, x3, x4, x5, x6, x7, x8) -> v.post(this::placeShade));
+         clock = date = weather = info = greet = null;
+         greetSlot = -1;
+         if (Prefs.b(this, "greet_on")) {
+@@ -1006,12 +1014,44 @@ public class MainActivity extends Activity implements Pager.Listener {
+         updateScrim();
+     }
+ 
++    /** Tamna traka iza sata/datuma, da se sat ne gubi na živoj pozadini. */
++    private void placeShade() {
++        int pct = Prefs.i(this, "bg_shade");
++        if (shade == null || headerRef == null || pct <= 0 || headerRef.getHeight() == 0) {
++            if (shade != null) shade.setVisibility(View.GONE);
++            return;
++        }
++        int[] h = new int[2], r = new int[2];
++        headerRef.getLocationInWindow(h);
++        root.getLocationInWindow(r);
++        int top = h[1] - r[1], bottom = top + headerRef.getHeight();
++        int a = Math.round(255 * Math.min(90, pct) / 100f);
++        int dark = Color.argb(a, 0, 0, 0), none = Color.argb(0, 0, 0, 0);
++        GradientDrawable gd;
++        int from;
++        if (top < dp(160)) {
++            from = 0;
++            gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{dark, dark, none});
++        } else {
++            from = Math.max(0, top - dp(56));
++            gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{none, dark, none});
++        }
++        int to = Math.min(root.getHeight(), bottom + dp(72));
++        shade.setBackground(gd);
++        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) shade.getLayoutParams();
++        lp.topMargin = from;
++        lp.height = Math.max(0, to - from);
++        shade.setLayoutParams(lp);
++        shade.setVisibility(View.VISIBLE);
++    }
++
+     private void updateScrim() {
+         float f = Math.max(pagerF, drawerF);
+         // početni ekran se ne sme videti ispod liste aplikacija
+         pager.setAlpha(1f - drawerF);
+         pager.setVisibility(drawerF >= 0.999f ? View.INVISIBLE : View.VISIBLE);
+         scrim.setAlpha(Math.max(f * (blur ? 0.45f : 0.6f), drawerF * 0.85f));
++        if (shade != null) shade.setAlpha(1f - f);
+         if (blur) bg.setBlur(f * dp(28));
+     }
+ 
+diff --git a/android/app/src/main/java/rs/tisina/launcher/MessagesPanel.java b/android/app/src/main/java/rs/tisina/launcher/MessagesPanel.java
+index 87072d4..cabaa1e 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/MessagesPanel.java
++++ b/android/app/src/main/java/rs/tisina/launcher/MessagesPanel.java
+@@ -125,6 +125,20 @@ final class MessagesPanel implements MainActivity.Side {
+         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(a.dp(44), a.dp(40));
+         rp.rightMargin = a.dp(8);
+         head.addView(read, rp);
++        TextView del = pill("🗑", 16);
++        del.setContentDescription("Obriši razgovor");
++        del.setOnClickListener(v -> {
++            Ui.haptic(v);
++            final String k = curKey;
++            confirm("Obrisati razgovor?", curName + " — poruke nestaju odavde. SMS poruke ostaju u telefonu. "
++                    + "Nove poruke ponovo otvaraju razgovor.", () -> {
++                Convos.clear(a, k);
++                closeThread();
++            });
++        });
++        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(a.dp(44), a.dp(40));
++        dp2.rightMargin = a.dp(8);
++        head.addView(del, dp2);
+         tCall = pill("☎", 16);
+         tCall.setOnClickListener(v -> {
+             if (curNumber != null) Apps.start(a, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(curNumber))));
+@@ -402,13 +416,25 @@ final class MessagesPanel implements MainActivity.Side {
+             Ui.longHaptic(v);
+             PopupMenu pm = new PopupMenu(a, v, Gravity.END);
+             pm.getMenu().add(0, 1, 0, "Označi kao pročitano");
+-            pm.getMenu().add(0, 2, 1, "Obriši sačuvane poruke (Viber, WhatsApp…)");
++            pm.getMenu().add(0, 2, 1, "Obriši razgovor");
++            pm.getMenu().add(0, 3, 2, "Obriši sve razgovore");
+             pm.setOnMenuItemClickListener(it -> {
+                 if (it.getItemId() == 1) {
+                     Convos.markSeen(a, cv.key);
+                     for (NotifService.Item ni : Convos.activeFor(cv.key)) NotifService.markRead(a, ni);
+-                } else Convos.forget(a, cv.key);
+-                renderList();
++                    renderList();
++                } else if (it.getItemId() == 2) {
++                    confirm("Obrisati razgovor?", cv.name + " — poruke nestaju odavde. SMS poruke ostaju u telefonu. "
++                            + "Nove poruke ponovo otvaraju razgovor.", () -> {
++                        Convos.clear(a, cv.key);
++                        renderList();
++                    });
++                } else {
++                    confirm("Obrisati sve razgovore?", "Sve poruke nestaju iz ovog panela. SMS poruke ostaju u telefonu.", () -> {
++                        Convos.clearAll(a);
++                        renderList();
++                    });
++                }
+                 return true;
+             });
+             pm.show();
+@@ -489,9 +515,20 @@ final class MessagesPanel implements MainActivity.Side {
+             b.setBackground(Ui.round(m.out ? Ui.alpha(ac, 0.28f) : Ui.CARD, a.dp(18)));
+             b.setOnLongClickListener(v -> {
+                 Ui.longHaptic(v);
+-                ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+-                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("poruka", m.text));
+-                Toast.makeText(a, "Kopirano", Toast.LENGTH_SHORT).show();
++                PopupMenu pm = new PopupMenu(a, v, Gravity.START);
++                pm.getMenu().add(0, 1, 0, "Kopiraj");
++                pm.getMenu().add(0, 2, 1, "Obriši poruku");
++                pm.setOnMenuItemClickListener(it -> {
++                    if (it.getItemId() == 1) {
++                        copy(m.text);
++                        Toast.makeText(a, "Kopirano", Toast.LENGTH_SHORT).show();
++                    } else {
++                        Convos.hide(a, m);
++                        renderThread(false);
++                    }
++                    return true;
++                });
++                pm.show();
+                 return true;
+             });
+             wrap.addView(b, new LinearLayout.LayoutParams(-2, -2));
+@@ -593,6 +630,12 @@ final class MessagesPanel implements MainActivity.Side {
+         } else Toast.makeText(a, "Aplikacija nije pronađena", Toast.LENGTH_SHORT).show();
+     }
+ 
++    private void confirm(String title, String msg, Runnable ok) {
++        Pickers.dialog(a).setTitle(title).setMessage(msg)
++                .setPositiveButton("Obriši", (d, w) -> ok.run())
++                .setNegativeButton("Otkaži", null).show();
++    }
++
+     private void copy(String t) {
+         ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+         if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("poruka", t));
+diff --git a/android/app/src/main/java/rs/tisina/launcher/Prefs.java b/android/app/src/main/java/rs/tisina/launcher/Prefs.java
+index 377148f..56507e4 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/Prefs.java
++++ b/android/app/src/main/java/rs/tisina/launcher/Prefs.java
+@@ -33,6 +33,8 @@ final class Prefs {
+         D.put("bg_color", 0xFF0E1116);
+         D.put("bg_image", "");
+         D.put("bg_dim", 35);
++        D.put("bg_shade", 30);
++        D.put("bg_blur", 0);
+         D.put("accent", 0xFF4FD1C5);
+         D.put("text_color", 0xFFFFFFFF);
+         D.put("theme", "custom");
+@@ -99,6 +101,8 @@ final class Prefs {
+         D.put("conv_store", true);
+         D.put("conv_days", 60);
+         D.put("conv_seen", "");
++        D.put("conv_cleared", "");
++        D.put("conv_hidden", "");
+         D.put("home_google", true);
+         D.put("search_pos", "bottom");
+         D.put("search_weather", true);
+diff --git a/android/app/src/main/java/rs/tisina/launcher/SettingsActivity.java b/android/app/src/main/java/rs/tisina/launcher/SettingsActivity.java
+index 30d9b0c..5eafeda 100644
+--- a/android/app/src/main/java/rs/tisina/launcher/SettingsActivity.java
++++ b/android/app/src/main/java/rs/tisina/launcher/SettingsActivity.java
+@@ -15,6 +15,7 @@ import android.content.res.ColorStateList;
+ import android.graphics.Color;
+ import android.graphics.Typeface;
+ import android.net.Uri;
++import android.os.Build;
+ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
+@@ -236,6 +237,9 @@ public class SettingsActivity extends Activity {
+             row("Vreme uživo", "Sunce, oblaci, kiša, sneg, magla, mesec i zvezde prema prognozi i dobu dana; raspored se menja svakog sata. Potrebna je uključena prognoza.", null, null);
+         if ("image".equals(bgs) || "system".equals(bgs))
+             slider("Zatamnjenje pozadine", "bg_dim", 0, 85, "%");
++        slider("Zatamnjenje iza sata", "bg_shade", 0, 90, "%");
++        if (Build.VERSION.SDK_INT >= 31) slider("Zamućenje pozadine", "bg_blur", 0, 25, "");
++        else row("Zamućenje pozadine", "Radi na Androidu 12 i novijem. Zatamnjenje iza sata radi na svim verzijama.", null, null);
+         section("Boje i slova");
+         choice("Tema", "theme", Ui.THEME_IDS, Ui.THEME_NAMES);
+         String th = Prefs.s(this, "theme");
+-- 
+2.43.0
+
