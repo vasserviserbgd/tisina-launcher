@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -63,7 +64,8 @@ public class MainActivity extends Activity implements Pager.Listener {
     /** Razgovori preko celog ekrana (iz Pregleda dana ili pokretom). */
     private MessagesPanel convo;
     private FrameLayout convoWrap;
-    private View scrim;
+    private View scrim, shade;
+    private View headerRef;
     private Pager pager;
     private AppDrawer drawer;
     private LinearLayout homeView;
@@ -156,6 +158,9 @@ public class MainActivity extends Activity implements Pager.Listener {
         root = new FrameLayout(this);
         bg = new BgView(this, null);
         root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
+        shade = new View(this);
+        shade.setVisibility(View.GONE);
+        root.addView(shade, new FrameLayout.LayoutParams(-1, 0));
         scrim = new View(this);
         scrim.setBackgroundColor(Color.BLACK);
         scrim.setAlpha(0f);
@@ -367,6 +372,7 @@ public class MainActivity extends Activity implements Pager.Listener {
                 leftSide == null && !"none".equals(gl), rightSide == null && !"none".equals(gr));
         drawer.reload();
         applyInsets();
+        placeShade();
         lastDateKey = "";
         updateClock();
         showWeather();
@@ -430,6 +436,8 @@ public class MainActivity extends Activity implements Pager.Listener {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(g);
+        headerRef = header;
+        header.addOnLayoutChangeListener((v, x1, x2, x3, x4, x5, x6, x7, x8) -> v.post(this::placeShade));
         clock = date = weather = info = greet = null;
         greetSlot = -1;
         if (Prefs.b(this, "greet_on")) {
@@ -1006,12 +1014,44 @@ public class MainActivity extends Activity implements Pager.Listener {
         updateScrim();
     }
 
+    /** Tamna traka iza sata/datuma, da se sat ne gubi na živoj pozadini. */
+    private void placeShade() {
+        int pct = Prefs.i(this, "bg_shade");
+        if (shade == null || headerRef == null || pct <= 0 || headerRef.getHeight() == 0) {
+            if (shade != null) shade.setVisibility(View.GONE);
+            return;
+        }
+        int[] h = new int[2], r = new int[2];
+        headerRef.getLocationInWindow(h);
+        root.getLocationInWindow(r);
+        int top = h[1] - r[1], bottom = top + headerRef.getHeight();
+        int a = Math.round(255 * Math.min(90, pct) / 100f);
+        int dark = Color.argb(a, 0, 0, 0), none = Color.argb(0, 0, 0, 0);
+        GradientDrawable gd;
+        int from;
+        if (top < dp(160)) {
+            from = 0;
+            gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{dark, dark, none});
+        } else {
+            from = Math.max(0, top - dp(56));
+            gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{none, dark, none});
+        }
+        int to = Math.min(root.getHeight(), bottom + dp(72));
+        shade.setBackground(gd);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) shade.getLayoutParams();
+        lp.topMargin = from;
+        lp.height = Math.max(0, to - from);
+        shade.setLayoutParams(lp);
+        shade.setVisibility(View.VISIBLE);
+    }
+
     private void updateScrim() {
         float f = Math.max(pagerF, drawerF);
         // početni ekran se ne sme videti ispod liste aplikacija
         pager.setAlpha(1f - drawerF);
         pager.setVisibility(drawerF >= 0.999f ? View.INVISIBLE : View.VISIBLE);
         scrim.setAlpha(Math.max(f * (blur ? 0.45f : 0.6f), drawerF * 0.85f));
+        if (shade != null) shade.setAlpha(1f - f);
         if (blur) bg.setBlur(f * dp(28));
     }
 

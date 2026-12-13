@@ -15,6 +15,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -236,6 +237,9 @@ public class SettingsActivity extends Activity {
             row("Vreme uživo", "Sunce, oblaci, kiša, sneg, magla, mesec i zvezde prema prognozi i dobu dana; raspored se menja svakog sata. Potrebna je uključena prognoza.", null, null);
         if ("image".equals(bgs) || "system".equals(bgs))
             slider("Zatamnjenje pozadine", "bg_dim", 0, 85, "%");
+        slider("Zatamnjenje iza sata", "bg_shade", 0, 90, "%");
+        if (Build.VERSION.SDK_INT >= 31) slider("Zamućenje pozadine", "bg_blur", 0, 25, "");
+        else row("Zamućenje pozadine", "Radi na Androidu 12 i novijem. Zatamnjenje iza sata radi na svim verzijama.", null, null);
         section("Boje i slova");
         choice("Tema", "theme", Ui.THEME_IDS, Ui.THEME_NAMES);
         String th = Prefs.s(this, "theme");

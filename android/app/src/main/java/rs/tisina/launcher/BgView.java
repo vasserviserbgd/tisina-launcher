@@ -35,7 +35,7 @@ final class BgView extends View {
     private Bitmap image;
     private String imageUri = "";
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float blur = -1;
+    private float blur = -1, base, extra;
     private boolean running = true;
 
     /** Animacija radi samo dok je početni ekran vidljiv (štedi bateriju). */
@@ -56,6 +56,7 @@ final class BgView extends View {
         accent = Ui.accent(c);
         solid = Prefs.i(c, "bg_color");
         dim = Prefs.i(c, "bg_dim");
+        base = forced == null && Build.VERSION.SDK_INT >= 31 ? Prefs.i(c, "bg_blur") * getResources().getDisplayMetrics().density : 0;
         if ("image".equals(style)) {
             String u = Prefs.s(c, "bg_image");
             if (!u.equals(imageUri) || image == null) {
@@ -67,6 +68,7 @@ final class BgView extends View {
             image = null;
             imageUri = "";
         }
+        setBlur(extra);
         invalidate();
     }
 
@@ -102,9 +104,11 @@ final class BgView extends View {
         }).start();
     }
 
-    /** Zamućenje pozadine iza panela (Android 12+). */
+    /** Zamućenje pozadine: stalno (podešavanje) i dodatno iza panela (Android 12+). */
     void setBlur(float px) {
+        extra = px;
         if (Build.VERSION.SDK_INT < 31) return;
+        px = Math.max(px, base);
         float r = px < 1f ? 0f : Math.round(px);
         if (r == blur) return;
         blur = r;

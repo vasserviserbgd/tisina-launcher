@@ -15,11 +15,13 @@ import android.provider.ContactsContract;
 import android.provider.Telephony;
 import android.telephony.SmsManager;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -183,6 +185,65 @@ final class Convos {
         }
     }
 
+    /** Id poruke za sakrivanje pojedinačne poruke. */
+    static String mid(Msg m) {
+        return m.pkg + "|" + m.time + "|" + (m.text == null ? 0 : m.text.hashCode());
+    }
+
+    private static JSONObject cleared(Context c) {
+        try {
+            String v = Prefs.s(c, "conv_cleared");
+            return new JSONObject(v.isEmpty() ? "{}" : v);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private static HashSet<String> hiddenMsgs(Context c) {
+        HashSet<String> out = new HashSet<>();
+        JSONArray a = Prefs.arr(c, "conv_hidden");
+        for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+        return out;
+    }
+
+    /** Briše razgovor: poruke se više ne prikazuju, a novije poruke ga ponovo otvaraju. SMS ostaju u telefonu. */
+    static void clear(Context c, String person) {
+        forget(c, person);
+        JSONObject j = cleared(c);
+        try {
+            j.put(person, System.currentTimeMillis());
+        } catch (Exception ignored) {
+        }
+        Prefs.data(c, "conv_cleared", j.toString());
+    }
+
+    static void clearAll(Context c) {
+        forgetAll(c);
+        JSONObject j = cleared(c);
+        try {
+            j.put("*", System.currentTimeMillis());
+        } catch (Exception ignored) {
+        }
+        Prefs.data(c, "conv_cleared", j.toString());
+    }
+
+    /** Briše jednu poruku iz prikaza. */
+    static void hide(Context c, Msg m) {
+        JSONArray a = Prefs.arr(c, "conv_hidden");
+        a.put(mid(m));
+        if (a.length() > 1000) {
+            JSONArray n = new JSONArray();
+            for (int i = a.length() - 1000; i < a.length(); i++) n.put(a.opt(i));
+            a = n;
+        }
+        Prefs.data(c, "conv_hidden", a.toString());
+    }
+
+    private static boolean gone(JSONObject cl, HashSet<String> hid, String key, Msg m) {
+        long t = Math.max(cl.optLong("*", 0), cl.optLong(key, 0));
+        return m.time <= t || hid.contains(mid(m));
+    }
+
     static void forgetAll(Context c) {
         try {
             w(c).delete("m", null, null);
@@ -245,6 +306,8 @@ final class Convos {
     private static void smsRows(Context c, String onlyKey, List<Object[]> out) {
         if (!canSms(c)) return;
         long since = System.currentTimeMillis() - 120L * 86400000L;
+        JSONObject cl = cleared(c);
+        HashSet<String> hid = hiddenMsgs(c);
         try (Cursor cu = c.getContentResolver().query(Uri.parse("content://sms"),
                 new String[]{"address", "body", "date", "type", "read"}, "date>?", new String[]{String.valueOf(since)}, "date DESC LIMIT 3000")) {
             while (cu != null && cu.moveToNext()) {
@@ -260,6 +323,7 @@ final class Convos {
                 m.text = cu.getString(1) == null ? "" : cu.getString(1);
                 m.time = cu.getLong(2);
                 m.out = type == 2;
+                if (gone(cl, hid, k, m)) continue;
                 out.add(new Object[]{k, nm != null ? nm : addr, addr, m, cu.getInt(4) == 0});
             }
         } catch (Exception ignored) {
@@ -268,6 +332,8 @@ final class Convos {
 
     private static void appRows(Context c, String onlyKey, List<Object[]> out) {
         boolean skipSmsApps = canSms(c);
+        JSONObject cl = cleared(c);
+        HashSet<String> hid = hiddenMsgs(c);
         try (Cursor cu = onlyKey == null
                 ? w(c).rawQuery("SELECT person,name,pkg,text,time,out FROM m ORDER BY time DESC LIMIT 4000", null)
                 : w(c).rawQuery("SELECT person,name,pkg,text,time,out FROM m WHERE person=? ORDER BY time DESC LIMIT 500", new String[]{onlyKey})) {
@@ -279,6 +345,7 @@ final class Convos {
                 m.text = cu.getString(3);
                 m.time = cu.getLong(4);
                 m.out = cu.getInt(5) == 1;
+                if (gone(cl, hid, cu.getString(0), m)) continue;
                 out.add(new Object[]{cu.getString(0), cu.getString(1), null, m, false});
             }
         } catch (Exception ignored) {

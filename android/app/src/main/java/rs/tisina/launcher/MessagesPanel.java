@@ -125,6 +125,20 @@ final class MessagesPanel implements MainActivity.Side {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(a.dp(44), a.dp(40));
         rp.rightMargin = a.dp(8);
         head.addView(read, rp);
+        TextView del = pill("🗑", 16);
+        del.setContentDescription("Obriši razgovor");
+        del.setOnClickListener(v -> {
+            Ui.haptic(v);
+            final String k = curKey;
+            confirm("Obrisati razgovor?", curName + " — poruke nestaju odavde. SMS poruke ostaju u telefonu. "
+                    + "Nove poruke ponovo otvaraju razgovor.", () -> {
+                Convos.clear(a, k);
+                closeThread();
+            });
+        });
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(a.dp(44), a.dp(40));
+        dp2.rightMargin = a.dp(8);
+        head.addView(del, dp2);
         tCall = pill("☎", 16);
         tCall.setOnClickListener(v -> {
             if (curNumber != null) Apps.start(a, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(curNumber))));
@@ -402,13 +416,25 @@ final class MessagesPanel implements MainActivity.Side {
             Ui.longHaptic(v);
             PopupMenu pm = new PopupMenu(a, v, Gravity.END);
             pm.getMenu().add(0, 1, 0, "Označi kao pročitano");
-            pm.getMenu().add(0, 2, 1, "Obriši sačuvane poruke (Viber, WhatsApp…)");
+            pm.getMenu().add(0, 2, 1, "Obriši razgovor");
+            pm.getMenu().add(0, 3, 2, "Obriši sve razgovore");
             pm.setOnMenuItemClickListener(it -> {
                 if (it.getItemId() == 1) {
                     Convos.markSeen(a, cv.key);
                     for (NotifService.Item ni : Convos.activeFor(cv.key)) NotifService.markRead(a, ni);
-                } else Convos.forget(a, cv.key);
-                renderList();
+                    renderList();
+                } else if (it.getItemId() == 2) {
+                    confirm("Obrisati razgovor?", cv.name + " — poruke nestaju odavde. SMS poruke ostaju u telefonu. "
+                            + "Nove poruke ponovo otvaraju razgovor.", () -> {
+                        Convos.clear(a, cv.key);
+                        renderList();
+                    });
+                } else {
+                    confirm("Obrisati sve razgovore?", "Sve poruke nestaju iz ovog panela. SMS poruke ostaju u telefonu.", () -> {
+                        Convos.clearAll(a);
+                        renderList();
+                    });
+                }
                 return true;
             });
             pm.show();
@@ -489,9 +515,20 @@ final class MessagesPanel implements MainActivity.Side {
             b.setBackground(Ui.round(m.out ? Ui.alpha(ac, 0.28f) : Ui.CARD, a.dp(18)));
             b.setOnLongClickListener(v -> {
                 Ui.longHaptic(v);
-                ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("poruka", m.text));
-                Toast.makeText(a, "Kopirano", Toast.LENGTH_SHORT).show();
+                PopupMenu pm = new PopupMenu(a, v, Gravity.START);
+                pm.getMenu().add(0, 1, 0, "Kopiraj");
+                pm.getMenu().add(0, 2, 1, "Obriši poruku");
+                pm.setOnMenuItemClickListener(it -> {
+                    if (it.getItemId() == 1) {
+                        copy(m.text);
+                        Toast.makeText(a, "Kopirano", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Convos.hide(a, m);
+                        renderThread(false);
+                    }
+                    return true;
+                });
+                pm.show();
                 return true;
             });
             wrap.addView(b, new LinearLayout.LayoutParams(-2, -2));
@@ -591,6 +628,12 @@ final class MessagesPanel implements MainActivity.Side {
             Convos.logOut(a, curKey, curName, curPkg, text);
             compose.setText("");
         } else Toast.makeText(a, "Aplikacija nije pronađena", Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirm(String title, String msg, Runnable ok) {
+        Pickers.dialog(a).setTitle(title).setMessage(msg)
+                .setPositiveButton("Obriši", (d, w) -> ok.run())
+                .setNegativeButton("Otkaži", null).show();
     }
 
     private void copy(String t) {

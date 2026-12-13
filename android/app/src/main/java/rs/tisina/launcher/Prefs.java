@@ -33,6 +33,8 @@ final class Prefs {
         D.put("bg_color", 0xFF0E1116);
         D.put("bg_image", "");
         D.put("bg_dim", 35);
+        D.put("bg_shade", 30);
+        D.put("bg_blur", 0);
         D.put("accent", 0xFF4FD1C5);
         D.put("text_color", 0xFFFFFFFF);
         D.put("theme", "custom");
@@ -99,6 +101,8 @@ final class Prefs {
         D.put("conv_store", true);
         D.put("conv_days", 60);
         D.put("conv_seen", "");
+        D.put("conv_cleared", "");
+        D.put("conv_hidden", "");
         D.put("home_google", true);
         D.put("search_pos", "bottom");
         D.put("search_weather", true);
